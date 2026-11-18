@@ -13,6 +13,8 @@ This project uses semantic versioning for public app updates.
 
 ## Data updates
 
+- 2026-11-18: Refreshed ONS benchmark data to the 2026-11-18 ONS PIPR edition (period 2026-10-01).
+
 - 2026-10-21: Refreshed ONS benchmark data to the 2026-10-21 ONS PIPR edition (period 2026-09-01).
 
 - 2026-09-18: Refreshed ONS benchmark data to the 2026-09-16 ONS PIPR edition (period 2026-08-01).
