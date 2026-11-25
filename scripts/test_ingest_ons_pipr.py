@@ -25,9 +25,9 @@ class IngestOnsPiprTests(unittest.TestCase):
         self.assertIn("pages: write", workflow)
         self.assertIn("id-token: write", workflow)
         self.assertIn("git push origin HEAD:${{ github.ref_name }}", workflow)
-        self.assertIn("actions/configure-pages@v5", workflow)
-        self.assertIn("actions/upload-pages-artifact@v3", workflow)
-        self.assertIn("actions/deploy-pages@v4", workflow)
+        self.assertIn("actions/configure-pages@v6", workflow)
+        self.assertIn("actions/upload-pages-artifact@v5", workflow)
+        self.assertIn("actions/deploy-pages@v5", workflow)
 
     def test_ons_refresh_workflow_limits_automated_file_scope(self) -> None:
         workflow = (
