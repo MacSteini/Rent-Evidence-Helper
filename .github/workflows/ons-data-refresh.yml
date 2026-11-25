@@ -85,6 +85,7 @@ jobs:
 
       - name: Commit refreshed ONS data
         if: steps.diff.outputs.changed == 'true'
+        id: push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -106,3 +107,8 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Show Pages recovery instructions
+        if: failure() && steps.push.outcome == 'success' && github.ref == 'refs/heads/main'
+        run: |
+          echo '::notice title=Retry the Pages deployment::The ONS data was pushed to main. In Actions, open Build GitHub Pages artifact, choose Run workflow and select main.'
