@@ -424,7 +424,10 @@ export default function App() {
                   )}
                   {(pmiApiKey.trim() || result.deeperComparableEvidence) && (
                     <DeeperComparablePanel
-                      input={result.input}
+                      postcode={result.input.postcode}
+                      userRentMonthly={
+                        result.officialBenchmarkComparison.userRentMonthly
+                      }
                       evidence={result.deeperComparableEvidence}
                       hasLiveEvidence={Boolean(result.liveEvidence)}
                       canRun={Boolean(pmiApiKey.trim()) && pmiCooldownSeconds === 0}

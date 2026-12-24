@@ -12,10 +12,10 @@ import { formatEvidenceDate, formatEvidenceDateRange } from "../lib/evidenceDate
 import { calibrateDeeperComparableEvidence } from "../lib/liveEvidenceCalibration";
 import { formatCurrency } from "../lib/rentMath";
 import type { DeeperComparableEvidenceResult } from "../types/liveEvidence";
-import type { RentSearchInput } from "../types/rent";
 
 type DeeperComparablePanelProps = {
-  input: RentSearchInput;
+  postcode: string;
+  userRentMonthly: number;
   evidence?: DeeperComparableEvidenceResult;
   hasLiveEvidence: boolean;
   canRun: boolean;
@@ -26,7 +26,8 @@ type DeeperComparablePanelProps = {
 };
 
 export function DeeperComparablePanel({
-  input,
+  postcode,
+  userRentMonthly,
   evidence,
   hasLiveEvidence,
   canRun,
@@ -36,11 +37,11 @@ export function DeeperComparablePanel({
   onRun
 }: DeeperComparablePanelProps) {
   const searchArea = formatSearchAreaLabel(
-    evidence?.searchAreaDescription ?? derivePostcodeSectorLabel(input)
+    evidence?.searchAreaDescription ?? derivePostcodeSectorLabel(postcode)
   );
   const isWaitingForPmi = cooldownSeconds > 0;
   const calibration = evidence
-    ? calibrateDeeperComparableEvidence(evidence, Number(input.rentAmount))
+    ? calibrateDeeperComparableEvidence(evidence, userRentMonthly)
     : null;
 
   return (
@@ -196,8 +197,8 @@ export function DeeperComparablePanel({
   );
 }
 
-function derivePostcodeSectorLabel(input: RentSearchInput): string {
-  const parts = input.postcode.trim().toUpperCase().split(/\s+/);
+function derivePostcodeSectorLabel(postcode: string): string {
+  const parts = postcode.trim().toUpperCase().split(/\s+/);
   if (parts.length === 2 && parts[1]) return `${parts[0]} ${parts[1][0]}`;
   return "Postcode sector";
 }

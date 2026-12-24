@@ -229,7 +229,7 @@ describe("App", () => {
     expect(screen.getByText(/England rent benchmark and dispute support/i))
       .toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "v1.0.2" })
+      screen.getByRole("link", { name: "v1.0.3" })
     ).toHaveAttribute(
       "href",
       "https://github.com/MacSteini/Rent-Evidence-Helper/blob/main/CHANGELOG.md"
@@ -462,6 +462,72 @@ describe("App", () => {
       .toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /export/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/manual evidence/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["week", "480", "£2,080", "-£420", "-£20"],
+    ["month", "2080", "£2,080", "-£420", "-£20"],
+    ["year", "24960", "£2,080", "-£420", "-£20"],
+    ["week", "500", "£2,166.67", "-£333.33", "+£66.67"]
+  ])("compares rent per %s (£%s) on a monthly basis", async (
+    period, amount, monthly, liveDifference, recordDifference
+  ) => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const records = pmiComparablesResponse.comparables.map((row, index) => ({
+      ...row,
+      price: 2000 + index * 200,
+      date: new Date(now - (index + 1) * 86_400_000).toISOString().slice(0, 10)
+    }));
+    const requests = vi
+      .fn()
+      .mockResolvedValueOnce(listingResponse())
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...pmiComparablesResponse, comparables: records }))
+      );
+    vi.stubGlobal("fetch", requests);
+    render(<App />);
+    await user.type(
+      screen.getByLabelText(/property market intel api key/i),
+      "pmi_live_test"
+    );
+    await user.type(
+      screen.getByLabelText(/^current rent/i, { selector: "input" }),
+      amount
+    );
+    await user.selectOptions(screen.getByLabelText(/rent period/i), period);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+
+    const live = await screen.findByRole("region", { name: /live rental listings/i });
+    expect(screen.getByText("Your monthly rent").nextElementSibling?.textContent)
+      .toBe(monthly);
+    expect(within(live).getByText("Compared with your rent").nextElementSibling?.textContent)
+      .toBe(liveDifference);
+    clock.mockReturnValue(now + 10_000);
+    await forceAppRerender(user);
+    const run = await screen.findByRole("button", {
+      name: /run recent rented-record check/i
+    });
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(requests.mock.calls[0][0].pathname).toBe("/v1/listings");
+    await user.click(run);
+
+    const panel = within(
+      screen.getByRole("region", { name: /recent PMI rented records/i })
+    );
+    const label = await panel.findByText("Compared with your rent");
+    expect(panel.getByText("Median record rent").nextElementSibling?.textContent)
+      .toBe("£2,100");
+    expect(label.nextElementSibling?.textContent).toBe(recordDifference);
+    expect(requests).toHaveBeenCalledTimes(2);
+    const url = requests.mock.calls[1][0];
+    expect(url.pathname).toBe("/v1/prices/comparables");
+    expect(url.searchParams.get("postcode")).toBe("SW12 8");
+    const saved = localStorage.getItem("market-rent-check-last-check");
+    expect(saved).toContain("deeperComparableEvidence");
+    expect(saved).not.toMatch(/pmi_live_test|Hidden Comparable Address|do-not-render/);
   });
 
   it("runs the recent PMI rented records only after explicit click", async () => {

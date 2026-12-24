@@ -4,6 +4,10 @@ This changelog records notable user-facing changes to Rent Evidence Helper.
 
 This project uses semantic versioning for public app updates.
 
+## [1.0.3] – 2026-12-24
+
+- Fixed the comparison with recent PMI rented records for weekly and yearly rents. The panel now converts your rent to a monthly amount before comparing it with the median, including when you reopen a saved check.
+
 ## [1.0.2] – 2026-10-06
 
 - Prevented late PMI responses from restoring results after form edits or clearing a saved result.

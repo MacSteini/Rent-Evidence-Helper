@@ -10,12 +10,13 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: ons-data-refresh
-  cancel-in-progress: false
-
 jobs:
   refresh:
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+      queue: max
     name: Refresh ONS PIPR artifact
     runs-on: ubuntu-latest
     environment:
@@ -84,11 +85,14 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         id: push
         run: |
+          test "$GITHUB_REF" = refs/heads/main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/data/official-rent-benchmarks.json CHANGELOG.md public/sitemap.xml
           git commit -m "Refresh ONS rent benchmark data"
-          git push origin HEAD:${{ github.ref_name }}
+          sha=$(git rev-parse HEAD)
+          git push origin "$sha:refs/heads/main"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Configure GitHub Pages
         if: steps.diff.outputs.changed == 'true'
@@ -100,12 +104,19 @@ jobs:
         with:
           path: ./dist
 
-      - name: Deploy refreshed Pages artifact
+      - name: Check Pages revision
         if: steps.diff.outputs.changed == 'true'
+        id: revision
+        env:
+          CANDIDATE: ${{ steps.push.outputs.sha }}
+        run: python3 scripts/pages_revision.py
+
+      - name: Deploy refreshed Pages artifact
+        if: steps.diff.outputs.changed == 'true' && steps.revision.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v5
 
       - name: Show Pages recovery instructions
         if: failure() && steps.push.outcome == 'success' && github.ref == 'refs/heads/main'
         run: |
-          echo '::notice title=Retry the Pages deployment::The ONS data was pushed to main. In Actions, open Build GitHub Pages artifact, choose Run workflow and select main.'
+          echo '::notice title=Check Pages publication::The ONS data was pushed to main. If the current revision still needs publishing, open Build GitHub Pages artifact in Actions, choose Run workflow and select main.'

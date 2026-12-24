@@ -11,16 +11,16 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
     name: Build static site
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
+        id: source
         uses: actions/checkout@v7
 
       - name: Set up Node.js
@@ -34,6 +34,9 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Check ingest and publishing rules
+        run: npm run test:ingest
 
       - name: Run typecheck
         run: npm run typecheck
@@ -53,10 +56,23 @@ jobs:
     name: Deploy to GitHub Pages
     runs-on: ubuntu-latest
     needs: build
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+      queue: max
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Pages revision
+        id: revision
+        env:
+          CANDIDATE: ${{ needs.build.outputs.revision }}
+        run: python3 scripts/pages_revision.py
+
       - name: Deploy artifact
+        if: steps.revision.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v5

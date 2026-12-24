@@ -35,7 +35,7 @@ See [changelog](CHANGELOG.md) for public app changes.
 
 1. Enter the rental property’s postcode.
 2. Select the Local Authority manually.
-3. Enter the current rent or, for rent-increase situations, the proposed new rent.
+3. Enter your current or proposed rent and select the rent period. The app converts weekly and yearly amounts to monthly rent for the ONS, live listing and rented-record comparisons.
 4. Choose the property details that best match the rental property.
 5. Select the situation: current rent only, informal proposed increase, or Form 4A / section 13 notice.
 6. Start the check.
@@ -55,7 +55,7 @@ Property Market Intel evidence is optional and requires your own API key.
 
 The app treats live rental listings as asking-rent context. They are not achieved rents and not a tribunal decision.
 
-Recent rented records are a separate, explicit check. The app uses only records from the last 12 months and does not include exact addresses, UPRNs or full postcodes in the result display.
+The app requests recent rented records only when you choose **Run recent rented-record check**. Each request may cost five PMI credits. The app uses only records from the last 12 months and excludes exact addresses, UPRNs and full postcodes from the evidence shown.
 
 ### Official guidance
 
@@ -85,21 +85,27 @@ npm run typecheck
 npm run build
 ```
 
-The ingest tests require Python 3. `npm run lint` runs the same TypeScript check as `npm run typecheck`. To inspect the static build locally, run `npm run preview -- --host localhost --port 4173 --strictPort` and open `http://localhost:4173/Rent-Evidence-Helper/`. The build is generated in `dist/`; do not commit it. The Pages and ONS refresh workflows use Node.js 24. Pushing to `main` triggers the Pages workflow.
+`npm run test:ingest` runs the ingestion and publishing tests with Python 3 and Git. The revision tests use a temporary local Git repository. `npm run lint` runs the same TypeScript check as `npm run typecheck`. To inspect the static build locally, run `npm run preview -- --host localhost --port 4173 --strictPort` and open `http://localhost:4173/Rent-Evidence-Helper/`. Keep the generated `dist/` directory out of commits.
 
 Keep changes narrow, test the flow you changed, and include the checks or manual verification that match the touched area. Do not include API keys, raw Property Market Intel responses, full addresses, UPRNs, private tenant notes or other personal data in issues, commits, fixtures or screenshots.
 
 Please report security or privacy issues privately instead of publishing exploit details.
 
+### Publishing to GitHub Pages
+
+A normal push to `main` triggers **Build GitHub Pages artifact**. The ONS workflow pushes changed data with `GITHUB_TOKEN`. That push does not trigger another Pages run, so the ONS workflow publishes the data itself. Both workflows use Node.js 24.
+
+The Pages deployment job and the ONS refresh job share the `github-pages` queue. Up to 100 jobs can wait without replacing one another. Each publisher checks the current tip of `main` just before deployment. Pages checks the commit used for the build. ONS checks the data commit it pushed, which differs from the starting commit shown for the run.
+
 ### Recover a failed ONS publishing run
 
-If the ONS refresh pushes a data commit to `main` and a Pages step then fails, a later refresh can skip deployment because the data is already in the repository. Start a new Pages run from `main` to publish the committed data.
+After a failure or cancellation, wait for any deployment in progress to finish. A successful job can skip publication when the data is unchanged or the revision is out of date. Inspect **Check Pages revision** and the actual deployment step. If a newer run has published the current revision, no further run is needed.
 
-1. Confirm the ONS data commit is on `main`. The **Commit refreshed ONS data** step succeeds only after the push completes. If the run was cancelled during the push, check `main` directly.
-2. In GitHub **Actions**, open **Build GitHub Pages artifact**, select **Run workflow**, choose `main`, and start the run. This builds and deploys the selected commit without a new data commit.
-3. Check that **Deploy to GitHub Pages** succeeds. In a rent check on the published site, compare **ONS period** and **Release checked** with `src/data/official-rent-benchmarks.json` at the commit used by the Pages run.
+1. Confirm the data commit is on `main`. If the push was interrupted, check the branch directly. If the data is missing, resolve the failure and start a fresh **Refresh ONS rent benchmark data** run on `main`. Continue only if the data is on `main` and still needs publishing.
+2. In GitHub **Actions**, open **Build GitHub Pages artifact**, select **Run workflow**, choose `main` and start the run. This builds the selected revision without a new data commit.
+3. Confirm **Deploy artifact** ran and succeeded for the current `main`. If it was skipped, check the newer run. In a rent check on the published site, compare **ONS period** and **Release checked** with `src/data/official-rent-benchmarks.json` at the published commit.
 
-Use a fresh Pages run because rerunning the original ONS run uses its original commit. **Check source freshness** checks external sources. Verify the published data using step 3.
+Start a fresh Pages run because rerunning an old workflow uses its original commit. Another ONS refresh can skip publication if the data is already committed. **Check source freshness** checks external sources. Verify the published data using step 3.
 
 ## Licence
 

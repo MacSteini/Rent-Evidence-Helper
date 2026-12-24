@@ -5,9 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import ingest_ons_pipr as ingest
 import check_source_freshness as freshness
-
+import ingest_ons_pipr as ingest
 
 DATASET_URL = "https://www.ons.gov.uk/example/dataset"
 
@@ -24,7 +23,7 @@ class IngestOnsPiprTests(unittest.TestCase):
         self.assertIn("contents: write", workflow)
         self.assertIn("pages: write", workflow)
         self.assertIn("id-token: write", workflow)
-        self.assertIn("git push origin HEAD:${{ github.ref_name }}", workflow)
+        self.assertIn('git push origin "$sha:refs/heads/main"', workflow)
         self.assertIn("actions/configure-pages@v6", workflow)
         self.assertIn("actions/upload-pages-artifact@v5", workflow)
         self.assertIn("actions/deploy-pages@v5", workflow)
