@@ -76,11 +76,14 @@ describe("dispute support templates", () => {
         warnings: []
       }
     });
-    const message = buildDisputeMessageTemplate(
-      result,
-      "negotiate-informally",
-      getDefaultDisputeSupportSelection(result)
-    );
+    const defaults = getDefaultDisputeSupportSelection(result);
+    expect(defaults.includePmiLive).toBe(false);
+    expect(defaults.includePmiDeeper).toBe(false);
+    const message = buildDisputeMessageTemplate(result, "negotiate-informally", {
+      ...defaults,
+      includePmiLive: true,
+      includePmiDeeper: true
+    });
 
     expect(message).toContain("live asking-rent listings through Property Market Intel");
     expect(message).toContain("recent Property Market Intel rented records");
@@ -183,8 +186,9 @@ describe("dispute support templates", () => {
       getDefaultDisputeSupportSelection(result)
     );
 
-    expect(message).toContain("check the official GOV.UK guidance promptly");
-    expect(message).toContain("what timing rules I need to consider");
+    expect(message).toContain("check the tribunal guidance and deadlines now");
+    expect(message).toContain("while we discuss the proposed rent");
+    expect(message).not.toContain("If we cannot resolve");
     expect(message).toContain("this message does not pause, extend or satisfy any tribunal deadline");
     expect(message).not.toMatch(/guaranteed|deadline is extended|fair rent/i);
   });

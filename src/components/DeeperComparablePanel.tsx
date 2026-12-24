@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { deeperComparableCopy } from "../content/uiCopy";
 import {
   formatCurrencyRange,
@@ -22,7 +23,7 @@ type DeeperComparablePanelProps = {
   cooldownSeconds: number;
   isRunning: boolean;
   error: string | null;
-  onRun: () => void;
+  onRun: (monthlyPricesConfirmed: boolean) => void;
 };
 
 export function DeeperComparablePanel({
@@ -36,6 +37,7 @@ export function DeeperComparablePanel({
   error,
   onRun
 }: DeeperComparablePanelProps) {
+  const [confirmed, setConfirmed] = useState(false);
   const searchArea = formatSearchAreaLabel(
     evidence?.searchAreaDescription ?? derivePostcodeSectorLabel(postcode)
   );
@@ -100,18 +102,32 @@ export function DeeperComparablePanel({
       </dl>
 
       {!evidence && (canRun || isWaitingForPmi) && (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={isRunning || isWaitingForPmi}
-          onClick={onRun}
-        >
-          {isWaitingForPmi
-            ? deeperComparableCopy.wait(cooldownSeconds)
-            : isRunning
-              ? deeperComparableCopy.loading
-              : deeperComparableCopy.button}
-        </button>
+        <>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              disabled={isRunning}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            I have confirmed that PMI prices for rented records are in pounds per month.
+          </label>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={!confirmed || isRunning || isWaitingForPmi}
+            onClick={() => {
+              setConfirmed(false);
+              onRun(confirmed);
+            }}
+          >
+            {isWaitingForPmi
+              ? deeperComparableCopy.wait(cooldownSeconds)
+              : isRunning
+                ? deeperComparableCopy.loading
+                : deeperComparableCopy.button}
+          </button>
+        </>
       )}
       {!evidence && !canRun && !isWaitingForPmi && (
         <p className="benchmark-threshold-note">{deeperComparableCopy.noKey}</p>

@@ -39,6 +39,7 @@ type StoredCheck = {
   version: typeof storageVersion;
   input: RentSearchInput;
   officialBenchmarkComparison: OfficialBenchmarkComparison;
+  pmiStorageConsent?: true;
   liveEvidence?: LiveRentalEvidenceResult;
   deeperComparableEvidence?: DeeperComparableEvidenceResult;
   warnings: string[];
@@ -83,7 +84,26 @@ export function readStoredCheck(
     clearStoredCheck();
     return null;
   }
-  if ("kind" in parsed || parsed.sourceSha256 === currentSourceSha256) return parsed;
+  if ("kind" in parsed) return parsed;
+  if (parsed.sourceSha256 === currentSourceSha256) {
+    if (parsed.pmiStorageConsent === true &&
+        !parsed.liveEvidence?.listings.some((row) => row.sourceUrl !== undefined)) return parsed;
+    if (!parsed.liveEvidence && !parsed.deeperComparableEvidence &&
+        !parsed.warnings.length && parsed.evidenceMode === "official-only") return parsed;
+
+    // Older checks could include prices whose rental period was never confirmed.
+    const official: StoredCheck = {
+      version: storageVersion,
+      input: parsed.input,
+      officialBenchmarkComparison: parsed.officialBenchmarkComparison,
+      warnings: [],
+      evidenceMode: "official-only",
+      sourceSha256: currentSourceSha256,
+      savedAt: parsed.savedAt
+    };
+    replaceStoredCheck(storage, official);
+    return official;
+  }
 
   // Replace the whole record so even a later rollback cannot revive old evidence.
   const retained: RetainedInputs = {
@@ -91,11 +111,7 @@ export function readStoredCheck(
     kind: "inputs-only",
     input: parsed.input
   };
-  try {
-    storage.setItem(storageKey, JSON.stringify(retained));
-  } catch {
-    clearStoredCheck();
-  }
+  replaceStoredCheck(storage, retained);
   return retained;
 }
 
@@ -103,38 +119,54 @@ export function writeStoredCheck(
   input: RentSearchInput,
   officialBenchmarkComparison: OfficialBenchmarkComparison,
   evidence: StoredCheckEvidence,
-  sourceSha256: string
-) {
+  sourceSha256: string,
+  savePmi: { listings?: boolean; records?: boolean } = {}
+): boolean {
   const storage = getLocalStorage();
-  if (!storage) return;
+  if (!storage) return false;
 
   const storedCheck: StoredCheck = {
     version: storageVersion,
     input,
     officialBenchmarkComparison,
-    liveEvidence: evidence.liveEvidence,
-    deeperComparableEvidence: evidence.deeperComparableEvidence,
-    warnings: evidence.warnings,
-    evidenceMode: evidence.evidenceMode,
+    pmiStorageConsent: savePmi.listings || savePmi.records ? true : undefined,
+    // Listing URLs may contain addresses or query strings. Keep them in memory only.
+    liveEvidence: savePmi.listings && evidence.liveEvidence
+      ? {
+          ...evidence.liveEvidence,
+          listings: evidence.liveEvidence.listings.map(({ sourceUrl, ...row }) => row)
+        }
+      : undefined,
+    deeperComparableEvidence: savePmi.records ? evidence.deeperComparableEvidence : undefined,
+    warnings: [],
+    evidenceMode: savePmi.listings && evidence.liveEvidence ? "official-with-pmi-live" : "official-only",
     sourceSha256,
     savedAt: new Date().toISOString()
   };
 
+  return replaceStoredCheck(storage, storedCheck);
+}
+
+function replaceStoredCheck(storage: Storage, check: StoredCheck | RetainedInputs): boolean {
   try {
-    storage.setItem(storageKey, JSON.stringify(storedCheck));
+    storage.setItem(storageKey, JSON.stringify(check));
+    return true;
   } catch {
-    // Private browsing or storage quotas can block persistence; the check still works.
+    // Avoid retaining an older copy of evidence after consent is withdrawn.
+    clearStoredCheck();
+    return false;
   }
 }
 
-export function clearStoredCheck(): void {
+export function clearStoredCheck(): boolean {
   const storage = getLocalStorage();
-  if (!storage) return;
+  if (!storage) return false;
 
   try {
     storage.removeItem(storageKey);
+    return true;
   } catch {
-    // Clearing local refresh state must not block the active in-memory result.
+    return false;
   }
 }
 

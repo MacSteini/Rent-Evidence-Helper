@@ -17,7 +17,7 @@ export const fieldCopy = {
   currentRentBeforeIncreaseHint:
     "Optional, but useful for letters. Use the rent being paid before this proposed increase, using the same rent period.",
   evidenceNotice:
-    "Use this as evidence, not a decision. ONS data is an area benchmark; Property Market Intel data is live asking-rent evidence when you provide a key. Check official guidance before acting or sending any formal challenge."
+    "Use this as evidence, not a decision. ONS data is an area benchmark. Optional Property Market Intel searches can show asking rents and rented records. Check official guidance before acting or sending any formal challenge."
 };
 
 export const jurisdictionCopy = {
@@ -168,7 +168,7 @@ export const evidenceSummaryCopy = {
 export const savedResultCopy = {
   title: "Saved result",
   body:
-    "This completed check is saved in this browser so it can survive a refresh. Clear it if you are using a shared device.",
+    "This browser saves your form details and ONS result when storage is available. Clear it if you are using a shared device.",
   clearButton: "Clear saved result",
   clearNote: "Clearing your details does not clear your Property Market Intel API key."
 };
@@ -218,7 +218,7 @@ export const disputeSupportCopy = {
     },
     "tribunal-route-preparation": {
       title: "Tribunal route preparation",
-      summary: "Say that you will check official tribunal guidance promptly if needed."
+      summary: "Explain that you will check tribunal deadlines while discussions continue."
     }
   },
   options: {
@@ -276,8 +276,8 @@ export const disputeSupportCopy = {
 export const methodologyCopy = [
   "Weekly rent is converted to monthly rent using weekly rent multiplied by 52 and divided by 12.",
   "The result compares your monthly rent with the latest ingested ONS private-rent benchmark for the Local Authority you choose.",
-  "If you provide a Property Market Intel API key, the app also requests live rental listings directly from Property Market Intel and treats those listing prices as asking rents.",
-    "The optional recent PMI rented-record check is user-triggered, may cost 5 PMI credits, and uses only the postcode sector derived in the browser. It requests records from the last 12 months only. Property Market Intel free-tier use may require short waits between requests; the app does not retry automatically.",
+  "Live asking rents cost 1 PMI credit per request. A separate check of rented records from the last 12 months may cost 5 PMI credits. Confirm with PMI that prices are monthly before you choose either search.",
+  "In this tab, the app waits 10 seconds between PMI requests and never retries automatically. Reloading the page resets the timer.",
   "Bedroom count is used first to select the ONS benchmark field. If bedrooms are not usable, flats and maisonettes use the flat or maisonette benchmark; other cases use the all-property benchmark.",
   "Status uses the difference from the selected ONS benchmark: near is within 10%, above is more than 10%, and well above is more than 20%. Live listings add context but do not change the ONS-based status or tribunal rules.",
   "The PMI quality labels look at usable row count, rent spread and whether dates are present. A range spread above 60% forces a limited context label even when there are 10 rows.",
@@ -287,7 +287,7 @@ export const methodologyCopy = [
 ];
 
 export const privacyCopy =
-  "This app does not create an account, send inputs to third-party AI services, or use analytics. It saves your last completed check in this browser. When the ONS data changes, only your form details remain, including your postcode. You can clear them separately from your API key. The key stays in this tab unless you choose to remember it on this device. Clear key removes it without clearing the check. Dispute support templates are generated in this browser from the result and selected options. Property Market Intel requests go directly from this browser to Property Market Intel and may require short waits between requests. The optional recent rented-record check sends the postcode sector, not the full postcode. Local Authority is selected manually and is used for the ONS area benchmark.";
+  "This app does not create an account, send inputs to third-party AI services, or use analytics. It saves your form details and ONS result in this browser. Saving PMI evidence and adding medians to a draft are separate choices. Check your licence first. When the ONS data changes, only your form details remain, including your postcode. You can clear them separately from your API key. The key stays in this tab unless you choose to remember it on this device. Clear key removes it without clearing the check. Dispute support templates are generated in this browser from the result and selected options. If you choose a search, the browser sends your key and bedroom count directly to Property Market Intel. Live listings use the postcode district. The optional recent rented-record check sends the postcode sector, not the full postcode. Local Authority is selected manually and is used for the ONS area benchmark.";
 
 export const resultCopy: Record<OfficialBenchmarkStatus, ResultCopy> = {
   below_benchmark: {

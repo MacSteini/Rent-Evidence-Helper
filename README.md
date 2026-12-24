@@ -4,7 +4,7 @@
 
 Rent Evidence Helper is a browser-based tool for tenants in England who want to compare a rent or proposed rent increase with the Office for National Statistics (ONS) private-rent benchmark and prepare a calm written response.
 
-It combines an official area-level benchmark, optional user-owned Property Market Intel evidence, and editable dispute-support message templates. The app does not provide legal advice or decide the legal market rent.
+It combines an official area-level benchmark, optional evidence from Property Market Intel, and editable dispute-support message templates. The app does not provide legal advice or decide the legal market rent.
 
 This repository contains the source for the GitHub Pages version of the app.
 
@@ -38,9 +38,9 @@ See [changelog](CHANGELOG.md) for public app changes.
 3. Enter your current or proposed rent and select the rent period. The app converts weekly and yearly amounts to monthly rent for the ONS, live listing and rented-record comparisons.
 4. Choose the property details that best match the rental property.
 5. Select the situation: current rent only, informal proposed increase, or Form 4A / section 13 notice.
-6. Start the check.
-7. Review the ONS benchmark result first.
-8. If you have a Property Market Intel API key, add it only if you want live asking-rent context.
+6. For optional live listings, enter your Property Market Intel (PMI) key and select the listings box after checking the price basis and your terms.
+7. Select **Start check** and review the ONS result first.
+8. You can then choose a separate search for recent rented records.
 9. Use the dispute-support section to prepare a message, then edit it before sending.
 
 ## Evidence sources
@@ -51,23 +51,27 @@ The main result uses the ONS Price Index of Private Rents monthly price statisti
 
 ### Property Market Intel
 
-Property Market Intel evidence is optional and requires your own API key.
+A saved key alone never starts a PMI search. Check your licence and confirm with PMI that the prices for the search you want are in pounds per month. If you are unsure, leave the box unticked and use the ONS comparison.
+
+Each [live listings request](https://www.propertymarketintel.com/api-docs/reference/listings) costs one credit. The app checks the rental type in the response and excludes records with conflicting types, currencies or rent periods. It uses a monthly price field where available. A price without a period requires your confirmation for that search.
 
 The app treats live rental listings as asking-rent context. They are not achieved rents and not a tribunal decision.
 
-The app requests recent rented records only when you choose **Run recent rented-record check**. Each request may cost five PMI credits. The app uses only records from the last 12 months and excludes exact addresses, UPRNs and full postcodes from the evidence shown.
+The app requests recent rented records only when you choose **Run recent rented-record check**. Each [rented-record request](https://www.propertymarketintel.com/api-docs/reference/prices-comparables) may cost five credits. In this tab, the app waits ten seconds between requests and never retries automatically. Reloading the page resets the timer. The app uses only records from the last 12 months and excludes exact addresses, UPRNs and full postcodes from the evidence shown.
 
 ### Official guidance
 
-The app links to official guidance from GOV.UK where users need to check the current rules, prescribed forms or open-market-rent determination route.
+For England, check the [tribunal guidance and deadlines](https://www.gov.uk/guidance/apply-for-an-open-market-rent-determination) while discussions continue. Sending a message does not pause a deadline. For Northern Ireland, see the [Department for Communities guidance](https://www.communities-ni.gov.uk/articles/sections-7-12-private-tenancies-act-northern-ireland-2022).
 
 ## Privacy
 
 The app runs in the browser.
 
-The full postcode stays in the browser for the normal check. The optional recent rented-record check sends only the postcode sector to Property Market Intel.
+Your full postcode stays in the browser. Each optional search sends PMI your key and bedroom count. Live listings use the postcode district. Rented records use the postcode sector and the date range.
 
-This browser saves your last completed check. When the ONS figures change, the app removes the old comparison and any PMI evidence. It keeps your form details, including your postcode. Review them and select **Start check** to compare your rent again. Live listings are off by default for this new check. Recent rented records always require a separate request.
+PMI evidence stays out of browser storage and draft messages by default. Select **Save PMI listings** or **Save PMI rented records** only if your licence permits local storage. Starting a new check resets both choices. The app discards older PMI evidence saved without this choice. Only add a median to a message if your licence allows you to share it. Check any requirements for crediting PMI before you send the message.
+
+The browser saves your form details and ONS result when storage is available. When the ONS figures change, the app removes the old comparison and any PMI evidence. It keeps your form details, including your postcode. Review them and select **Start check** to compare your rent again. Live listings are off by default for this new check. Recent rented records always require a separate request.
 
 The Property Market Intel API key stays in the current tab unless you choose to remember it on this device. **Clear saved details** or **Clear saved result** removes the saved check, including your form details. **Clear key** removes the API key separately.
 

@@ -4,6 +4,13 @@ This changelog records notable user-facing changes to Rent Evidence Helper.
 
 This project uses semantic versioning for public app updates.
 
+## [1.0.4] – 2026-12-24
+
+- Each optional PMI search now shows its credit cost and asks you to confirm that prices are monthly. The app checks the rental type and skips conflicting records.
+- You choose separately whether to save PMI evidence or include a median in a draft. The app removes older PMI evidence saved without this choice. A valid saved check keeps its ONS result if the ONS figures are unchanged.
+- The tribunal draft now calls for checking deadlines while discussions continue. The scope panel links to official guidance for Northern Ireland.
+- Updated the development server and test dependencies to address security advisories.
+
 ## [1.0.3] – 2026-12-24
 
 - When the ONS figures change, you can review your saved details and start a new check or clear them. The app removes the old comparison and any PMI evidence.

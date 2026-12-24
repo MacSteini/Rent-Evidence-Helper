@@ -3,7 +3,7 @@ import {
   buildPmiCooldownMessage,
   getPmiCooldownMs,
   getPmiCooldownSeconds,
-  pmiFreeTierCooldownMs
+  pmiCooldownMs
 } from "../lib/pmiRequestPacing";
 
 describe("PMI request pacing", () => {
@@ -13,7 +13,7 @@ describe("PMI request pacing", () => {
   });
 
   it("keeps a conservative ten-second cooldown after an attempt", () => {
-    expect(pmiFreeTierCooldownMs).toBe(10_000);
+    expect(pmiCooldownMs).toBe(10_000);
     expect(getPmiCooldownMs(1_000, 1_000)).toBe(10_000);
     expect(getPmiCooldownSeconds(1_000, 2_200)).toBe(9);
     expect(getPmiCooldownSeconds(1_000, 11_000)).toBe(0);
@@ -21,7 +21,7 @@ describe("PMI request pacing", () => {
 
   it("formats a clear user-facing wait message", () => {
     expect(buildPmiCooldownMessage(8)).toBe(
-      "Property Market Intel free tier allows 2 requests per 10 seconds. Wait 8 seconds before running live evidence again."
+      "This app waits 10 seconds between PMI requests. Wait 8 seconds before running live evidence again."
     );
     expect(buildPmiCooldownMessage(1)).toContain("Wait 1 second");
   });

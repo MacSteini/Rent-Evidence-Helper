@@ -96,6 +96,12 @@ export function DisputeSupportPanel({ result }: DisputeSupportPanelProps) {
 
       <fieldset className="fieldset dispute-options">
         <legend>{disputeSupportCopy.optionLegend}</legend>
+        {(result.liveEvidence || result.deeperComparableEvidence) && (
+          <p className="hint">
+            Only include PMI figures if your licence allows you to share the median.
+            Check how PMI requires you to credit the source.
+          </p>
+        )}
         <OptionCheckbox
           option="includeOnsBenchmark"
           checked={selection.includeOnsBenchmark}

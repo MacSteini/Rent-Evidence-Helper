@@ -47,6 +47,11 @@ SOURCES: List[Source] = [
         ("Renters’ Rights Act", "Information Sheet"),
     ),
     Source(
+        "Northern Ireland Department for Communities rent increases",
+        "https://www.communities-ni.gov.uk/articles/sections-7-12-private-tenancies-act-northern-ireland-2022",
+        ("Section 7", "rent increase"),
+    ),
+    Source(
         "Property Market Intel API docs",
         "https://www.propertymarketintel.com/api-docs",
         ("Property Market Intel", "API"),

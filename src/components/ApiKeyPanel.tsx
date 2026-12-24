@@ -25,8 +25,9 @@ export function ApiKeyPanel({
           >
             Add your own Property Market Intel API key
           </a>{" "}
-          to include live asking-rent listings. Without a key, the check uses
-          the official ONS benchmark only.
+          to choose a paid search. The ONS check works without a key.
+          Only request listings or rented records if your PMI terms allow this
+          use and you have verified the monthly prices with PMI.
         </p>
       </div>
       <div className="field api-key-field">

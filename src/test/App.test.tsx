@@ -13,6 +13,7 @@ const localAuthorityLabels: Record<string, string> = {
 };
 
 const pmiListingsResponse = {
+  type: "rent",
   total_count: 2,
   listings: [
     {
@@ -41,6 +42,7 @@ const pmiListingsResponse = {
 };
 
 const pmiComparablesResponse = {
+  comp_type: "rented",
   total_count: 2,
   count: 2,
   comparables: [
@@ -49,7 +51,7 @@ const pmiComparablesResponse = {
       address: "3 Hidden Comparable Address",
       postcode: "SW12 8AA",
       price: 2300,
-      date: "2026-04-01",
+      date: new Date(Date.now() - 1 * 86_400_000).toISOString().slice(0, 10),
       bedrooms: 1,
       property_type: "Flat",
       distance_m: 210
@@ -59,7 +61,7 @@ const pmiComparablesResponse = {
       address: "4 Hidden Comparable Address",
       postcode: "SW12 8AB",
       price: 2500,
-      date: "2026-03-01",
+      date: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
       bedrooms: 1,
       property_type: "Flat",
       distance_m: 320
@@ -68,6 +70,7 @@ const pmiComparablesResponse = {
 };
 
 const highPmiListingsResponse = {
+  type: "lettings",
   total_count: 10,
   listings: Array.from({ length: 10 }, (_, index) => ({
     uprn: `do-not-render-high-${index}`,
@@ -103,6 +106,16 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+
+async function chooseListings(user: ReturnType<typeof userEvent.setup>) {
+  const option = screen.getByRole("checkbox", { name: /include live PMI listings/i });
+  expect(option).not.toBeChecked();
+  await user.click(option);
+}
+
+async function confirmRentedPrices(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("checkbox", { name: /rented records are in pounds per month/i }));
+}
 
 async function selectLocalAuthority(
   user: ReturnType<typeof userEvent.setup>,
@@ -141,12 +154,15 @@ async function savePreviousEdition(user: ReturnType<typeof userEvent.setup>) {
   const previous = render(<App />);
   await user.type(screen.getByLabelText(/property market intel api key/i), "pmi_live_test");
   await user.click(screen.getByLabelText(/remember on this device/i));
+  await chooseListings(user);
   await selectLocalAuthority(user);
   await user.click(screen.getByRole("button", { name: /start check/i }));
   await screen.findByRole("heading", { name: /live rental listings/i });
+  await user.click(screen.getByRole("checkbox", { name: /save PMI listings/i }));
   previous.unmount();
 
   const saved = JSON.parse(localStorage.getItem(savedCheckKey)!);
+  expect(saved.liveEvidence.medianMonthly).toBe(2500);
   saved.sourceSha256 = "0".repeat(64);
   saved.officialBenchmarkComparison.selection.monthlyRent = 9999;
   saved.warnings = ["Obsolete warning"];
@@ -225,6 +241,8 @@ describe("App", () => {
     expect(
       screen.getByRole("dialog", { name: /why this is england only/i })
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /department for communities/i }))
+      .toHaveAttribute("href", "https://www.communities-ni.gov.uk/articles/sections-7-12-private-tenancies-act-northern-ireland-2022");
     expect(screen.getByText(/wales uses occupation contracts/i)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /rent smart wales/i })
@@ -251,7 +269,7 @@ describe("App", () => {
     expect(screen.getByText(/England rent benchmark and dispute support/i))
       .toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "v1.0.3" })
+      screen.getByRole("link", { name: "v1.0.4" })
     ).toHaveAttribute(
       "href",
       "https://github.com/MacSteini/Rent-Evidence-Helper/blob/main/CHANGELOG.md"
@@ -396,6 +414,39 @@ describe("App", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("does not bill a remembered key or store provider evidence by default", async () => {
+    const user = userEvent.setup();
+    const requests = vi.fn().mockResolvedValueOnce(listingResponse());
+    vi.stubGlobal("fetch", requests);
+    localStorage.setItem("market-rent-check-pmi-api-key", "pmi_live_test");
+    render(<App />);
+    await selectLocalAuthority(user);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    expect(screen.getByRole("checkbox", { name: /include live PMI listings/i }))
+      .toHaveAccessibleName(/1 PMI credit/i);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    expect(requests).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /run recent rented-record check/i })).toBeDisabled();
+    clock.mockReturnValue(1_002_000);
+    await chooseListings(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    await screen.findByRole("heading", { name: /live rental listings/i });
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(requests.mock.calls[0][0].searchParams.get("type")).toBe("rent");
+    expect(screen.getByRole("checkbox", { name: /include live PMI listings/i })).not.toBeChecked();
+    const saved = () => JSON.parse(localStorage.getItem(savedCheckKey)!);
+    expect(saved().liveEvidence).toBeUndefined();
+    expect(saved().evidenceMode).toBe("official-only");
+    const optIn = screen.getByRole("checkbox", { name: /save PMI listings/i });
+    expect(optIn).not.toBeChecked();
+    await user.click(optIn);
+    expect(saved().liveEvidence.medianMonthly).toBe(2500);
+    expect(JSON.stringify(saved())).not.toContain("provider.example");
+    await user.click(optIn);
+    expect(saved().liveEvidence).toBeUndefined();
+    expect(requests).toHaveBeenCalledTimes(1);
+  });
+
   it("uses a user-owned PMI key for live listing evidence", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn().mockResolvedValue(
@@ -424,6 +475,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
@@ -514,6 +566,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await user.type(
       screen.getByLabelText(/^current rent/i, { selector: "input" }),
       amount
@@ -529,6 +582,7 @@ describe("App", () => {
       .toBe(liveDifference);
     clock.mockReturnValue(now + 10_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     const run = await screen.findByRole("button", {
       name: /run recent rented-record check/i
     });
@@ -547,6 +601,8 @@ describe("App", () => {
     const url = requests.mock.calls[1][0];
     expect(url.pathname).toBe("/v1/prices/comparables");
     expect(url.searchParams.get("postcode")).toBe("SW12 8");
+    expect(localStorage.getItem(savedCheckKey)).not.toContain("deeperComparableEvidence");
+    await user.click(screen.getByRole("checkbox", { name: /save PMI rented records/i }));
     const saved = localStorage.getItem("market-rent-check-last-check");
     expect(saved).toContain("deeperComparableEvidence");
     expect(saved).not.toMatch(/pmi_live_test|Hidden Comparable Address|do-not-render/);
@@ -580,6 +636,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
@@ -591,6 +648,7 @@ describe("App", () => {
 
     nowSpy.mockReturnValue(1_010_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /run recent rented-record check/i })
@@ -663,6 +721,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
@@ -676,6 +735,7 @@ describe("App", () => {
 
     nowSpy.mockReturnValue(1_010_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     await user.click(
       screen.getByRole("button", { name: /run recent rented-record check/i })
     );
@@ -716,11 +776,13 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await screen.findByRole("heading", { name: /live rental listings/i });
     nowSpy.mockReturnValue(1_010_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /run recent rented-record check/i })
@@ -755,6 +817,7 @@ describe("App", () => {
     render(<App />);
 
     await user.type(screen.getByLabelText(/property market intel api key/i), "bad-key");
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
@@ -789,16 +852,19 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await screen.findByRole("heading", { name: /live rental listings/i });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     nowSpy.mockReturnValue(1_001_200);
+    await chooseListings(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
     expect(
-      await screen.findByText(/free tier allows 2 requests per 10 seconds/i)
+      await within(screen.getByRole("region", { name: /rent check result/i }))
+        .findByText(/this app waits 10 seconds between PMI requests/i)
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /^official area benchmark$/i })
@@ -806,6 +872,7 @@ describe("App", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     nowSpy.mockReturnValue(1_010_000);
+    await chooseListings(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -1038,6 +1105,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user, "E09000009");
     await user.clear(screen.getByLabelText(/postcode/i));
     await user.type(screen.getByLabelText(/postcode/i), "W25BQ");
@@ -1278,11 +1346,13 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await screen.findByRole("heading", { name: /live rental listings/i });
     nowSpy.mockReturnValue(1_010_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /run recent rented-record check/i })
@@ -1295,6 +1365,7 @@ describe("App", () => {
       await screen.findByText(/recent PMI rented records available/i)
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("checkbox", { name: /save PMI rented records/i }));
     window.sessionStorage.clear();
     firstRender.unmount();
     render(<App />);
@@ -1463,12 +1534,92 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(["change", "clear"])("keeps the ONS result on key %s during a listing request", async (action) => {
+    const user = userEvent.setup();
+    const pending = deferredResponse();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(pending.promise));
+    render(<App />);
+    const key = screen.getByLabelText(/property market intel api key/i);
+    await user.type(key, "synthetic");
+    await chooseListings(user);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    if (action === "change") await user.type(key, "2");
+    else await user.click(screen.getByRole("button", { name: /clear key/i }));
+    expect(screen.getByRole("heading", { name: /^official area benchmark$/i })).toBeVisible();
+    await act(async () => pending.resolve(listingResponse()));
+    expect(screen.queryByRole("heading", { name: /live rental listings/i })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(savedCheckKey)!).evidenceMode).toBe("official-only");
+  });
+
+  it.each(["before", "during"])("retains only listings saved %s a rented search across reload", async (when) => {
+    const user = userEvent.setup();
+    const pending = deferredResponse();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const requests = vi.fn().mockResolvedValueOnce(listingResponse()).mockReturnValueOnce(pending.promise);
+    vi.stubGlobal("fetch", requests);
+    const view = render(<App />);
+    await user.type(screen.getByLabelText(/property market intel api key/i), "synthetic");
+    await chooseListings(user);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    const save = await screen.findByRole("checkbox", { name: /save PMI listings/i });
+    if (when === "before") await user.click(save);
+    clock.mockReturnValue(1_010_000);
+    await forceAppRerender(user);
+    await confirmRentedPrices(user);
+    await user.click(screen.getByRole("button", { name: /run recent rented-record check/i }));
+    if (when === "during") await user.click(save);
+    await act(async () => pending.resolve(new Response(JSON.stringify(pmiComparablesResponse))));
+    expect(save).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /save PMI rented records/i })).not.toBeChecked();
+    view.unmount();
+    render(<App />);
+    expect(screen.getByRole("checkbox", { name: /save PMI listings/i })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /save PMI rented records/i })).toBeNull();
+    expect(requests).toHaveBeenCalledTimes(2);
+  });
+
+  it("warns when clearing browser data fails and allows a retry", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    const clear = screen.getByRole("button", { name: /clear saved result/i });
+    vi.spyOn(localStorage, "removeItem").mockImplementationOnce(() => {
+      throw new Error("Denied");
+    });
+    await user.click(clear);
+    expect(screen.getByText(/could not update browser storage/i)).toBeVisible();
+    expect(localStorage.getItem(savedCheckKey)).not.toBeNull();
+    expect(screen.queryByLabelText(/rent check result/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /retry clearing/i }));
+    expect(localStorage.getItem(savedCheckKey)).toBeNull();
+    expect(screen.queryByText(/could not update browser storage/i)).toBeNull();
+  });
+
+  it("can clear the form and result even when storage remains blocked", async () => {
+    const user = userEvent.setup();
+    const deny = () => { throw new Error("Blocked"); };
+    vi.spyOn(localStorage, "setItem").mockImplementation(deny);
+    vi.spyOn(localStorage, "removeItem").mockImplementation(deny);
+    render(<App />);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    await user.click(screen.getByRole("button", { name: /clear saved result/i }));
+    expect(screen.getByLabelText(/postcode/i)).toHaveValue("");
+    expect(screen.queryByLabelText(/rent check result/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /retry clearing/i }));
+    expect(screen.getByText(/could not update browser storage/i)).toBeVisible();
+  });
+
   it("ignores a late listing response after the form changes", async () => {
     const pending = deferredResponse();
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(pending.promise));
     render(<App />);
     await user.type(screen.getByLabelText(/property market intel api key/i), "pmi_live_test");
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await user.clear(screen.getByLabelText(/postcode/i));
@@ -1494,6 +1645,7 @@ describe("App", () => {
       screen.getByLabelText(/property market intel api key/i),
       "pmi_live_test"
     );
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await user.clear(screen.getByLabelText(/postcode/i));
@@ -1520,11 +1672,13 @@ describe("App", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.type(screen.getByLabelText(/property market intel api key/i), "pmi_live_test");
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await screen.findByRole("heading", { name: /live rental listings/i });
     nowSpy.mockReturnValue(1_010_000);
     await forceAppRerender(user);
+    await confirmRentedPrices(user);
     await user.click(screen.getByRole("button", { name: /run recent rented-record check/i }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", { name: /clear saved result/i }));
@@ -1554,11 +1708,13 @@ describe("App", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.type(screen.getByLabelText(/property market intel api key/i), "pmi_live_test");
+    await chooseListings(user);
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     await user.clear(screen.getByLabelText(/current rent/i, { selector: "input" }));
     await user.type(screen.getByLabelText(/current rent/i, { selector: "input" }), "1800");
     nowSpy.mockReturnValue(1_010_000);
+    await chooseListings(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
 

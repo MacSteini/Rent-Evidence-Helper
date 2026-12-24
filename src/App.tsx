@@ -73,6 +73,13 @@ export default function App() {
   );
   const storedCheck = saved && "officialBenchmarkComparison" in saved ? saved : null;
   const [needsRecheck, setNeedsRecheck] = useState(Boolean(saved && !storedCheck));
+  const [savePmi, setSavePmi] = useState({
+    listings: Boolean(storedCheck?.liveEvidence),
+    records: Boolean(storedCheck?.deeperComparableEvidence)
+  });
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
+  const [keyRevision, setKeyRevision] = useState(0);
   const [storedPmiKey] = useState(() => readStoredPmiApiKey());
   const [pmiApiKey, setPmiApiKey] = useState(storedPmiKey.key);
   const [rememberPmiApiKey, setRememberPmiApiKey] = useState(
@@ -105,6 +112,7 @@ export default function App() {
     "methodology" | "privacy" | "scope" | null
   >(null);
   const resultSectionRef = useRef<HTMLElement>(null);
+  const pendingOfficial = useRef<RentCheckResult | null>(null);
   const requestGenerationRef = useRef(0);
   const pmiCooldownSeconds = getPmiCooldownSeconds(lastPmiAttemptAt);
 
@@ -139,12 +147,26 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [pmiCooldownSeconds]);
 
+  function persistResult(check: RentCheckResult, includePmi = { listings: false, records: false }) {
+    const saved = writeStoredCheck(
+      check.input,
+      check.officialBenchmarkComparison,
+      check,
+      officialBenchmarkDataset.sourceSha256,
+      includePmi
+    );
+    setSavePmi(saved ? includePmi : { listings: false, records: false });
+    setStorageFailed(!saved);
+    if (saved) setClearFailed(false);
+  }
+
   function markPmiAttempt() {
     setLastPmiAttemptAt(Date.now());
   }
 
   function invalidatePendingChecks() {
     // Late PMI completions must not restore edited or cleared results.
+    pendingOfficial.current = null;
     requestGenerationRef.current += 1;
     setIsChecking(false);
     setIsRunningDeeperCheck(false);
@@ -183,8 +205,13 @@ export default function App() {
           warnings.push(buildPmiCooldownMessage(cooldownSeconds));
         } else {
           try {
+            pendingOfficial.current = {
+              input, officialBenchmarkComparison, warnings: [], evidenceMode: "official-only"
+            };
             markPmiAttempt();
-            liveEvidence = await searchPmiLiveRentalListings(input, pmiApiKey);
+            liveEvidence = await searchPmiLiveRentalListings(
+              input, pmiApiKey, fetch, includeLiveListings
+            );
           } catch (liveEvidenceError) {
             warnings.push(liveEvidenceErrorMessage(liveEvidenceError));
           }
@@ -207,17 +234,7 @@ export default function App() {
 
       setResult(nextResult);
       setNeedsRecheck(false);
-      writeStoredCheck(
-        nextResult.input,
-        nextResult.officialBenchmarkComparison,
-        {
-          liveEvidence: nextResult.liveEvidence,
-          deeperComparableEvidence: nextResult.deeperComparableEvidence,
-          warnings: nextResult.warnings,
-          evidenceMode: nextResult.evidenceMode
-        },
-        officialBenchmarkDataset.sourceSha256
-      );
+      persistResult(nextResult);
     } catch (caught) {
       if (requestGeneration !== requestGenerationRef.current) return;
       setResult(null);
@@ -227,6 +244,7 @@ export default function App() {
       setError(caught instanceof Error ? caught.message : "The rent check failed.");
     } finally {
       if (requestGeneration === requestGenerationRef.current) {
+        pendingOfficial.current = null;
         setIsChecking(false);
       }
     }
@@ -248,7 +266,20 @@ export default function App() {
     setDeeperComparableError(null);
   }
 
+  function cancelProviderRequest() {
+    const official = pendingOfficial.current;
+    invalidatePendingChecks();
+    setDeeperComparableError(null);
+    if (official) {
+      setResult(official);
+      setNeedsRecheck(false);
+      persistResult(official);
+    }
+  }
+
   function handlePmiApiKeyChange(nextKey: string) {
+    cancelProviderRequest();
+    setKeyRevision((revision) => revision + 1);
     setPmiApiKey(nextKey);
     writeStoredPmiApiKey(nextKey, rememberPmiApiKey);
   }
@@ -259,6 +290,7 @@ export default function App() {
   }
 
   function handleClearPmiApiKey() {
+    cancelProviderRequest();
     setPmiApiKey("");
     setRememberPmiApiKey(false);
     clearStoredPmiApiKey();
@@ -266,7 +298,8 @@ export default function App() {
 
   function handleClearSavedResult() {
     invalidatePendingChecks();
-    clearStoredCheck();
+    setClearFailed(!clearStoredCheck());
+    setStorageFailed(false);
     setSaved(null);
     setNeedsRecheck(false);
     setResult(null);
@@ -277,8 +310,8 @@ export default function App() {
     setFormResetKey((key) => key + 1);
   }
 
-  async function handleRunDeeperComparables() {
-    if (!result) return;
+  async function handleRunDeeperComparables(monthlyPricesConfirmed: boolean) {
+    if (!result || !monthlyPricesConfirmed || !pmiApiKey.trim()) return;
 
     const cooldownSeconds = getPmiCooldownSeconds(lastPmiAttemptAt);
     if (cooldownSeconds > 0) {
@@ -293,7 +326,9 @@ export default function App() {
       markPmiAttempt();
       const deeperComparableEvidence = await searchPmiDeeperComparables(
         result.input,
-        pmiApiKey
+        pmiApiKey,
+        fetch,
+        monthlyPricesConfirmed
       );
       if (requestGeneration !== requestGenerationRef.current) return;
 
@@ -302,18 +337,8 @@ export default function App() {
         deeperComparableEvidence
       };
 
+      // Keep any saved listings. Rented records need their own storage choice.
       setResult(nextResult);
-      writeStoredCheck(
-        nextResult.input,
-        nextResult.officialBenchmarkComparison,
-        {
-          liveEvidence: nextResult.liveEvidence,
-          deeperComparableEvidence: nextResult.deeperComparableEvidence,
-          warnings: nextResult.warnings,
-          evidenceMode: nextResult.evidenceMode
-        },
-        officialBenchmarkDataset.sourceSha256
-      );
     } catch (caught) {
       if (requestGeneration === requestGenerationRef.current) {
         setDeeperComparableError(deeperComparableErrorMessage(caught));
@@ -370,6 +395,18 @@ export default function App() {
       </header>
 
       <main id="main-content">
+        {clearFailed && (
+          <div className="notice" role="alert">
+            <p>Could not update browser storage. The form is clear, but saved details may remain on this device.</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setClearFailed(!clearStoredCheck())}
+            >
+              Retry clearing saved details
+            </button>
+          </div>
+        )}
         <section className="intro-band" aria-labelledby="page-title">
           <div>
             <h1 id="page-title">Check your rent against the ONS area benchmark</h1>
@@ -410,7 +447,15 @@ export default function App() {
               {result ? (
                 <div className="result-stack">
                   <ResultSummary result={result} />
-                  <SavedResultControls onClear={handleClearSavedResult} />
+                  <SavedResultControls
+                    onClear={handleClearSavedResult}
+                    storageFailed={storageFailed}
+                    listings={result.liveEvidence && savePmi.listings}
+                    records={result.deeperComparableEvidence && savePmi.records}
+                    onSavePmiChange={(kind, save) =>
+                      persistResult(result, { ...savePmi, [kind]: save })
+                    }
+                  />
                   <EvidenceSummaryPanel result={result} />
                   <OfficialBenchmarkPanel
                     comparison={result.officialBenchmarkComparison}
@@ -428,6 +473,7 @@ export default function App() {
                   )}
                   {(pmiApiKey.trim() || result.deeperComparableEvidence) && (
                     <DeeperComparablePanel
+                      key={keyRevision}
                       postcode={result.input.postcode}
                       userRentMonthly={
                         result.officialBenchmarkComparison.userRentMonthly
@@ -556,6 +602,14 @@ export default function App() {
             target="_blank"
           >
             Scottish Government rental discrimination guidance
+          </a>
+          <a
+            href="https://www.communities-ni.gov.uk/articles/sections-7-12-private-tenancies-act-northern-ireland-2022"
+            aria-label="Department for Communities guidance on rent increases in Northern Ireland (opens in a new tab)"
+            rel="noreferrer"
+            target="_blank"
+          >
+            Department for Communities guidance on rent increases in Northern Ireland
           </a>
         </nav>
       </InfoDialog>

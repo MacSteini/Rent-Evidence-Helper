@@ -24,13 +24,14 @@ const input: RentSearchInput = {
 };
 
 const pmiResponse = {
+  type: "rent",
   total_count: 2,
   listings: [
     {
       uprn: "secret-uprn",
       address: "1 Private Street",
       postcode: "SW12 8AA",
-      price: 2400,
+      price_pcm: 2400,
       bedrooms: 2,
       property_type: "Flat",
       listed_date: "2026-05-01",
@@ -41,7 +42,7 @@ const pmiResponse = {
       uprn: "another-secret-uprn",
       address: "2 Private Street",
       postcode: "SW12 8AB",
-      price: 2600,
+      price_pcm: 2600,
       bedrooms: "2",
       property_type: "Flat",
       listed_date: "2026-05-02",
@@ -52,6 +53,7 @@ const pmiResponse = {
 };
 
 const pmiComparablesResponse = {
+  comp_type: "rented",
   total_count: 2,
   count: 2,
   comparables: [
@@ -59,7 +61,7 @@ const pmiComparablesResponse = {
       uprn: "secret-comparable-uprn",
       address: "10 Hidden Comparable Street",
       postcode: "SW12 8AA",
-      price: 2300,
+      price_pcm: 2300,
       date: "2026-04-01",
       bedrooms: 2,
       property_type: "Flat",
@@ -69,7 +71,7 @@ const pmiComparablesResponse = {
       uprn: "secret-comparable-uprn-2",
       address: "11 Hidden Comparable Street",
       postcode: "SW12 8AB",
-      price: "2500",
+      price_pcm: "2500",
       date: "2026-03-01",
       bedrooms: "2",
       property_type: "f",
@@ -84,7 +86,7 @@ describe("Property Market Intel provider", () => {
 
     expect(url.origin).toBe("https://api.propertymarketintel.com");
     expect(url.pathname).toBe("/v1/listings");
-    expect(url.searchParams.get("type")).toBe("lettings");
+    expect(url.searchParams.get("type")).toBe("rent");
     expect(url.searchParams.get("outcode")).toBe("SW12");
     expect(url.searchParams.has("postcode")).toBe(false);
     expect(url.searchParams.get("bedrooms")).toBe("2");
@@ -125,6 +127,44 @@ describe("Property Market Intel provider", () => {
     });
   });
 
+  it("rejects ambiguous response types and unconfirmed prices", () => {
+    const now = "2026-05-30T00:00:00Z";
+    for (const type of ["sale", "sales", undefined]) {
+      expect(() => normalisePmiListingsResponse({ ...pmiResponse, type }, input, now))
+        .toThrow(/rental listings/i);
+    }
+    for (const comp_type of ["sold", "for_rent", undefined]) {
+      expect(() => normalisePmiComparablesResponse({ ...pmiComparablesResponse, comp_type }, input, now))
+        .toThrow(/rented records/i);
+    }
+    const listings = { type: "rent", listings: [{ price: 2400 }] };
+    const records = { comp_type: "rented", comparables: [{ price: 2200, date: "2026-04-01" }] };
+    expect(() => normalisePmiListingsResponse(listings, input, now)).toThrow(/monthly/i);
+    expect(() => normalisePmiComparablesResponse(records, input, now)).toThrow(/monthly/i);
+    expect(normalisePmiListingsResponse(listings, input, now, true).medianMonthly).toBe(2400);
+    expect(normalisePmiComparablesResponse(records, input, now, true).medianMonthly).toBe(2200);
+  });
+
+  it("excludes sale, weekly, invalid and non-GBP rows even with confirmed defaults", () => {
+    const live = normalisePmiListingsResponse({
+      type: "rent", listings: [
+        { price_pcm: 2000, url: "data:text/plain,invalid" },
+        { price: "0x500" }, { price: "1e3" }, { type: "sale", price_pcm: 500000 },
+        { price: 600, price_period: "week" }, { price: 2250, currency: "USD" },
+        { price_pcm: -1, price: 1280 }
+      ]
+    }, input, "2026-05-30T00:00:00Z", true);
+    expect(live.listings[0].sourceUrl).toBeUndefined();
+    expect(live.listings.map(row => row.rentMonthly)).toEqual([2000]);
+    const rented = normalisePmiComparablesResponse({
+      comp_type: "rented", comparables: [
+        { price_pcm: 2050 }, { comp_type: "sold", price: 500000 },
+        { price: 500, rent_period: "weekly" }, { price: 1200, currency: "EUR" }
+      ].map(row => ({ ...row, date: "2026-04-01" }))
+    }, input, "2026-05-30T00:00:00Z", true);
+    expect(rented.comparables.map(row => row.rentMonthly)).toEqual([2050]);
+  });
+
   it("normalises listings without exposing exact address or UPRN", () => {
     const evidence = normalisePmiListingsResponse(
       pmiResponse,
@@ -150,6 +190,7 @@ describe("Property Market Intel provider", () => {
   it("normalises the stable PMI listings response shape", () => {
     const evidence = normalisePmiListingsResponse(
       {
+        type: "lettings",
         total_count: 117,
         listings: [
           {
@@ -175,7 +216,7 @@ describe("Property Market Intel provider", () => {
       postcodeSector: "SW12 9",
       rentMonthly: 2350,
       propertyType: "flat",
-      listedDate: "2026-05-29T12:00:00Z"
+      listedDate: "2026-05-29"
     });
     expect(JSON.stringify(evidence)).not.toContain("Hidden Address");
     expect(JSON.stringify(evidence)).not.toContain("secret-uprn");
@@ -263,26 +304,27 @@ describe("Property Market Intel provider", () => {
   it("filters deeper comparables outside the recent date window", () => {
     const evidence = normalisePmiComparablesResponse(
       {
+        comp_type: "rented",
         total_count: 3,
         count: 3,
         comparables: [
           {
             postcode: "SW12 8AA",
-            price: 2300,
+            price_pcm: 2300,
             date: "2026-04-01",
             bedrooms: 2,
             property_type: "Flat"
           },
           {
             postcode: "SW12 8AB",
-            price: 9999,
+            price_pcm: 9999,
             date: "2024-04-01",
             bedrooms: 2,
             property_type: "Flat"
           },
           {
             postcode: "SW12 8AC",
-            price: 2500,
+            price_pcm: 2500,
             date: "15/04/2026",
             bedrooms: 2,
             property_type: "Flat"
@@ -305,12 +347,13 @@ describe("Property Market Intel provider", () => {
     expect(() =>
       normalisePmiComparablesResponse(
         {
+          comp_type: "rented",
           total_count: 1,
           count: 1,
           comparables: [
             {
               postcode: "SW12 8AA",
-              price: 2300,
+              price_pcm: 2300,
               date: "2024-04-01",
               bedrooms: 2,
               property_type: "Flat"
@@ -324,12 +367,13 @@ describe("Property Market Intel provider", () => {
     expect(() =>
       normalisePmiComparablesResponse(
         {
+          comp_type: "rented",
           total_count: 1,
           count: 1,
           comparables: [
             {
               postcode: "SW12 8AA",
-              price: 2300,
+              price_pcm: 2300,
               date: "2024-04-01",
               bedrooms: 2,
               property_type: "Flat"
@@ -363,7 +407,12 @@ describe("Property Market Intel provider", () => {
       )
     ).toThrow(PmiEvidenceError);
 
-    const fetchMock = responseFetch(200, pmiComparablesResponse);
+    const fetchMock = responseFetch(200, {
+      ...pmiComparablesResponse,
+      comparables: pmiComparablesResponse.comparables.map((row) => ({
+        ...row, date: new Date().toISOString().slice(0, 10)
+      }))
+    });
     const evidence = await searchPmiDeeperComparables(
       input,
       "pmi_live_test",

@@ -47,16 +47,10 @@ export function getAdvisedDisputeSupportSelection(
   result: RentCheckResult,
   templateId: DisputeTemplateId
 ): DisputeSupportSelection {
-  const advisories = getDisputeEvidenceOptionAdvisories(result);
-  const evidenceSelection = Object.fromEntries(
-    advisories.map((advisory) => [advisory.option, advisory.allowed])
-  ) as Pick<
-    DisputeSupportSelection,
-    "includeOnsBenchmark" | "includePmiLive" | "includePmiDeeper"
-  >;
-
   return {
-    ...evidenceSelection,
+    includeOnsBenchmark: getOnsAdvisory(result).allowed,
+    includePmiLive: false,
+    includePmiDeeper: false,
     requestWrittenEvidence: true,
     askForInformalResolution: templateId !== "formal-notice-query",
     includeFormalNoticeDetails: hasFormalNoticeDetails(result),
@@ -276,13 +270,13 @@ export function buildDisputeMessageTemplate(
 
   if (templateId === "tribunal-route-preparation") {
     paragraphs.push(
-      "If we cannot resolve this informally, I will check the official GOV.UK guidance promptly to understand whether the First-tier Tribunal open market rent determination process may apply and what timing rules I need to consider."
+      "I will check the tribunal guidance and deadlines now, while we discuss the proposed rent."
     );
   }
 
   if (selection.askForInformalResolution) {
     paragraphs.push(
-      "I would prefer to resolve this informally if possible and would welcome your response before any further step is needed."
+      "I would prefer to resolve this informally if possible and would welcome your response."
     );
   }
 

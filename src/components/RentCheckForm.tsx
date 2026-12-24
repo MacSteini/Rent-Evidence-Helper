@@ -80,6 +80,9 @@ export function RentCheckForm({
   const [localAuthorityText, setLocalAuthorityText] = useState(() =>
     getLocalAuthorityLabel(initialInput.localAuthorityCode, localAuthorityOptions)
   );
+  const [includeLiveListings, setIncludeLiveListings] = useState(false);
+  useEffect(() => setIncludeLiveListings(false), [pmiApiKey, resetKey]);
+
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitGuardMessage, setSubmitGuardMessage] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -240,8 +243,7 @@ export function RentCheckForm({
     }
 
     setSubmitGuardMessage(null);
-    const includeLiveListings =
-      !onClearSavedDetails || new FormData(event.currentTarget).has("includeLiveListings");
+    setIncludeLiveListings(false);
     onSubmit(input, includeLiveListings);
   }
 
@@ -485,10 +487,15 @@ export function RentCheckForm({
         </fieldset>
       )}
 
-      {onClearSavedDetails && pmiApiKey.trim() && (
+      {pmiApiKey.trim() && (
         <label className="checkbox-row">
-          <input type="checkbox" name="includeLiveListings" />
-          Include live PMI listings in this check
+          <input
+            type="checkbox"
+            checked={includeLiveListings}
+            onChange={(event) => setIncludeLiveListings(event.target.checked)}
+          />
+          Include live PMI listings in this check (1 PMI credit). I have confirmed
+          that PMI quotes these rents in pounds per month.
         </label>
       )}
       <button className="primary-button" type="submit" disabled={isChecking}>

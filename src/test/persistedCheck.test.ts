@@ -145,7 +145,8 @@ describe("persisted check", () => {
           warnings: ["Context only."]
         }
       },
-      sourceSha256
+      sourceSha256,
+      { records: true }
     );
 
     const storedCheck = readStoredCheck(sourceSha256);
@@ -156,6 +157,18 @@ describe("persisted check", () => {
     expect(storedCheck.deeperComparableEvidence?.displayedCount).toBe(1);
     expect(JSON.stringify(storedCheck)).not.toContain("Hidden Address");
     expect(JSON.stringify(storedCheck)).not.toContain("uprn");
+    const legacy = JSON.parse(localStorage.getItem(storageKey)!);
+    delete legacy.pmiStorageConsent;
+    legacy.warnings = ["Old provider details"];
+    localStorage.setItem(storageKey, JSON.stringify(legacy));
+    const migrated = readStoredCheck(sourceSha256);
+    expect(migrated).toMatchObject({
+      input, officialBenchmarkComparison: comparison, warnings: [], evidenceMode: "official-only"
+    });
+    expect(migrated).not.toHaveProperty("deeperComparableEvidence");
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual(migrated);
+    localStorage.setItem(storageKey, JSON.stringify(storedCheck));
+    expect(readStoredCheck(sourceSha256)).toHaveProperty("deeperComparableEvidence");
     expect(readStoredCheck(nextSource)).toEqual({ version: 6, kind: "inputs-only", input });
     expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
       version: 6, kind: "inputs-only", input

@@ -31,7 +31,7 @@ export const legalContent: LegalContentItem[] = [
       "Apply for an open market rent determination",
       "Assured tenancy forms"
     ],
-    lastCheckedAt: "2026-10-06",
+    lastCheckedAt: "2026-12-24",
     jurisdiction: "england",
     status: "active"
   },

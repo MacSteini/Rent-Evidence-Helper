@@ -1,11 +1,11 @@
-export const pmiFreeTierCooldownMs = 10_000;
+export const pmiCooldownMs = 10_000;
 
 export function getPmiCooldownMs(
   lastAttemptAt: number | null,
   now = Date.now()
 ): number {
   if (lastAttemptAt === null) return 0;
-  return Math.max(0, pmiFreeTierCooldownMs - (now - lastAttemptAt));
+  return Math.max(0, pmiCooldownMs - (now - lastAttemptAt));
 }
 
 export function getPmiCooldownSeconds(
@@ -16,5 +16,5 @@ export function getPmiCooldownSeconds(
 }
 
 export function buildPmiCooldownMessage(seconds: number): string {
-  return `Property Market Intel free tier allows 2 requests per 10 seconds. Wait ${seconds} ${seconds === 1 ? "second" : "seconds"} before running live evidence again.`;
+  return `This app waits 10 seconds between PMI requests. Wait ${seconds} ${seconds === 1 ? "second" : "seconds"} before running live evidence again.`;
 }

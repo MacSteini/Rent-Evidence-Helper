@@ -21,8 +21,6 @@ type PmiListingRow = {
   uprn?: unknown;
   address?: unknown;
   postcode?: unknown;
-  price?: unknown;
-  price_pcm?: unknown;
   bedrooms?: unknown;
   property_type?: unknown;
   listed_date?: unknown;
@@ -42,7 +40,6 @@ type PmiComparableRow = {
   uprn?: unknown;
   address?: unknown;
   postcode?: unknown;
-  price?: unknown;
   date?: unknown;
   bedrooms?: unknown;
   property_type?: unknown;
@@ -68,7 +65,7 @@ export class PmiEvidenceError extends Error {
 
 export function buildPmiListingsUrl(input: RentSearchInput): URL {
   const url = new URL(`${baseUrl}/listings`);
-  url.searchParams.set("type", "lettings");
+  url.searchParams.set("type", "rent");
   url.searchParams.set("outcode", getSearchOutcode(input));
   url.searchParams.set("bedrooms", String(input.bedrooms));
   url.searchParams.set("sort", "distance");
@@ -125,7 +122,8 @@ export function buildPmiComparablesUrl(
 export async function searchPmiLiveRentalListings(
   input: RentSearchInput,
   apiKey: string,
-  fetchImpl: FetchLike = fetch
+  fetchImpl: FetchLike = fetch,
+  monthlyPricesConfirmed = false
 ): Promise<LiveRentalEvidenceResult> {
   const trimmedKey = normalisePmiApiKey(apiKey);
   if (!trimmedKey) {
@@ -181,13 +179,14 @@ export async function searchPmiLiveRentalListings(
     response,
     "Property Market Intel returned a malformed live listing response."
   );
-  return normalisePmiListingsResponse(value, input, new Date().toISOString());
+  return normalisePmiListingsResponse(value, input, new Date().toISOString(), monthlyPricesConfirmed);
 }
 
 export async function searchPmiDeeperComparables(
   input: RentSearchInput,
   apiKey: string,
-  fetchImpl: FetchLike = fetch
+  fetchImpl: FetchLike = fetch,
+  monthlyPricesConfirmed = false
 ): Promise<DeeperComparableEvidenceResult> {
   const trimmedKey = normalisePmiApiKey(apiKey);
   if (!trimmedKey) {
@@ -244,7 +243,7 @@ export async function searchPmiDeeperComparables(
     response,
     "Property Market Intel returned a malformed recent rented-record response."
   );
-  return normalisePmiComparablesResponse(value, input, new Date().toISOString());
+  return normalisePmiComparablesResponse(value, input, new Date().toISOString(), monthlyPricesConfirmed);
 }
 
 export function normalisePmiApiKey(value: string): string {
@@ -284,7 +283,8 @@ async function readSuccessfulProviderJson(
 export function normalisePmiListingsResponse(
   value: unknown,
   input: RentSearchInput,
-  searchedAt: string
+  searchedAt: string,
+  monthlyPricesConfirmed = false
 ): LiveRentalEvidenceResult {
   if (!isObject(value)) {
     throw new PmiEvidenceError("malformed-response", "PMI response was not an object.");
@@ -298,8 +298,14 @@ export function normalisePmiListingsResponse(
     );
   }
 
+  if (response.listings.length && !isRentalResponse(value, "rent")) {
+    throw new PmiEvidenceError(
+      "malformed-response",
+      "PMI did not confirm that these are rental listings in pounds per month. No listings were used."
+    );
+  }
   const listings = response.listings
-    .map((listing, index) => normaliseListing(listing, input, searchedAt, index))
+    .map((listing, index) => normaliseListing(listing, input, searchedAt, index, monthlyPricesConfirmed))
     .filter((listing): listing is LiveRentalListing => listing !== null);
 
   if (listings.length === 0) {
@@ -338,7 +344,8 @@ export function normalisePmiListingsResponse(
 export function normalisePmiComparablesResponse(
   value: unknown,
   input: RentSearchInput,
-  searchedAt: string
+  searchedAt: string,
+  monthlyPricesConfirmed = false
 ): DeeperComparableEvidenceResult {
   if (!isObject(value)) {
     throw new PmiEvidenceError("malformed-response", "PMI response was not an object.");
@@ -354,14 +361,23 @@ export function normalisePmiComparablesResponse(
 
   const postcodeSector = getSearchPostcodeSector(input);
   const dateWindow = buildPmiComparableDateWindow(new Date(searchedAt));
-  const comparables = response.comparables
-    .map((comparable, index) =>
-      normaliseComparable(comparable, input, searchedAt, postcodeSector, index)
-    )
-    .filter((comparable): comparable is DeeperComparableRent => comparable !== null)
-    .filter((comparable) =>
-      isComparableInsideDateWindow(comparable, dateWindow)
+  if (response.comparables.length && !isRentalResponse(value, "rented")) {
+    throw new PmiEvidenceError(
+      "malformed-response",
+      "PMI did not confirm that these are rented records in pounds per month. No records were used."
     );
+  }
+  const priced = response.comparables
+    .map((comparable, index) =>
+      normaliseComparable(comparable, input, searchedAt, postcodeSector, index, monthlyPricesConfirmed)
+    )
+    .filter((comparable): comparable is DeeperComparableRent => comparable !== null);
+  if (response.comparables.length && !priced.length) {
+    throw new PmiEvidenceError("no-listings", "PMI returned no usable monthly rented amounts.");
+  }
+  const comparables = priced.filter((comparable) =>
+    isComparableInsideDateWindow(comparable, dateWindow)
+  );
 
   if (comparables.length === 0) {
     const returnedCount = response.comparables.length;
@@ -433,15 +449,50 @@ export function deeperComparableErrorMessage(error: unknown): string {
   return "Recent rented-record evidence is unavailable. The ONS benchmark still applies.";
 }
 
+type RentalKind = "rent" | "rented";
+
+function matchesRentalType(value: unknown, kind: RentalKind): boolean {
+  return value === kind || (kind === "rent" && value === "lettings");
+}
+
+function compatibleRentFields(value: Record<string, unknown>, kind: RentalKind): boolean {
+  return (
+    [value.type, value.comp_type, value.listing_type].every(
+      type => type === undefined || matchesRentalType(type, kind)
+    ) &&
+    (value.currency === undefined || value.currency === "GBP") &&
+    [value.price_period, value.rent_period, value.period].every(
+      period => period === undefined || period === "month" || period === "monthly" || period === "pcm"
+    )
+  );
+}
+
+function isRentalResponse(value: Record<string, unknown>, kind: RentalKind): boolean {
+  const echo = kind === "rent" ? value.type : value.comp_type;
+  return matchesRentalType(echo, kind) && compatibleRentFields(value, kind);
+}
+
+function monthlyRent(
+  row: Record<string, unknown>,
+  kind: RentalKind,
+  monthlyPricesConfirmed: boolean
+): number | null {
+  if (!compatibleRentFields(row, kind)) return null;
+  if ("price_pcm" in row) return toPositiveNumber(row.price_pcm);
+  // PMI documents GBP for price, but does not specify the rental period.
+  return monthlyPricesConfirmed ? toPositiveNumber(row.price) : null;
+}
+
 function normaliseListing(
   value: unknown,
   input: RentSearchInput,
   searchedAt: string,
-  index: number
+  index: number,
+  monthlyPricesConfirmed: boolean
 ): LiveRentalListing | null {
   if (!isObject(value)) return null;
   const row = value as PmiListingRow;
-  const rentAmount = toPositiveNumber(row.price_pcm) ?? toPositiveNumber(row.price);
+  const rentAmount = monthlyRent(value, "rent", monthlyPricesConfirmed);
   if (!rentAmount) return null;
 
   const postcodeSector =
@@ -453,7 +504,7 @@ function normaliseListing(
     id: `pmi-listing-${index + 1}`,
     sourceName: providerName,
     sourceType: "licensed-dataset",
-    sourceUrl: typeof row.url === "string" ? row.url : undefined,
+    sourceUrl: listingLink(row.url),
     observedAt: searchedAt,
     postcodeSector,
     rentAmount,
@@ -461,7 +512,7 @@ function normaliseListing(
     rentMonthly: rentAmount,
     bedrooms: toFiniteNumber(row.bedrooms),
     propertyType: mapPmiPropertyType(row.property_type) ?? input.propertyType,
-    listedDate: firstString(row.listed_date, row.date_crawled, row.created_at, row.updated_at),
+    listedDate: firstEvidenceDate(row.listed_date, row.date_crawled, row.created_at, row.updated_at),
     distanceMeters: toFiniteNumber(row.distance_m)
   };
 }
@@ -471,11 +522,12 @@ function normaliseComparable(
   input: RentSearchInput,
   searchedAt: string,
   fallbackPostcodeSector: string | undefined,
-  index: number
+  index: number,
+  monthlyPricesConfirmed: boolean
 ): DeeperComparableRent | null {
   if (!isObject(value)) return null;
   const row = value as PmiComparableRow;
-  const rentAmount = toPositiveNumber(row.price);
+  const rentAmount = monthlyRent(value, "rented", monthlyPricesConfirmed);
   if (!rentAmount) return null;
 
   const postcodeSector =
@@ -494,7 +546,7 @@ function normaliseComparable(
     rentMonthly: rentAmount,
     bedrooms: toFiniteNumber(row.bedrooms),
     propertyType: mapPmiPropertyType(row.property_type) ?? input.propertyType,
-    evidenceDate: firstString(row.date),
+    evidenceDate: firstEvidenceDate(row.date),
     distanceMeters: toFiniteNumber(row.distance_m)
   };
 }
@@ -546,14 +598,28 @@ function mapPmiPropertyType(value: unknown): PropertyType | undefined {
   return "other";
 }
 
-function firstString(...values: unknown[]): string | undefined {
+function listingLink(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch {
+    // An unusable source link does not invalidate the rent.
+  }
+  return undefined;
+}
+
+function firstEvidenceDate(...values: unknown[]): string | undefined {
   for (const value of values) {
-    if (typeof value === "string" && value.trim() !== "") return value;
+    if (typeof value !== "string") continue;
+    const parsed = parseEvidenceDate(value);
+    if (parsed) return parsed.date.toISOString().slice(0, parsed.precision === "day" ? 10 : 7);
   }
   return undefined;
 }
 
 function toPositiveNumber(value: unknown): number | null {
+  if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value.trim())) return null;
   const numberValue = toFiniteNumber(value);
   return numberValue && numberValue > 0 ? numberValue : null;
 }
