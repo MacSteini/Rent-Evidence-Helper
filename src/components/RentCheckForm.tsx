@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiKeyPanel } from "./ApiKeyPanel";
 import { InfoButton } from "./InfoButton";
+import { SavedResultControls } from "./SavedResultControls";
 import { fieldCopy, fieldHelpCopy } from "../content/uiCopy";
 import {
   evaluateSubmitAttempt,
   initialSubmitGuardState,
   inputLimits,
+  isValidOptionalDate,
   parseRentAmountInput,
   sanitiseRentAmountInput,
   sanitisePostcodeInput
@@ -39,7 +41,8 @@ type RentCheckFormProps = {
   onClearPmiApiKey: () => void;
   onInputChange: () => void;
   onInvalidSubmit: () => void;
-  onSubmit: (input: RentSearchInput) => void;
+  onClearSavedDetails?: () => void;
+  onSubmit: (input: RentSearchInput, includeLiveListings: boolean) => void;
 };
 
 type FormErrors = Partial<Record<keyof RentSearchInput, string>>;
@@ -61,6 +64,7 @@ export function RentCheckForm({
   onClearPmiApiKey,
   onInputChange,
   onInvalidSubmit,
+  onClearSavedDetails,
   onSubmit
 }: RentCheckFormProps) {
   const [input, setInput] = useState<RentSearchInput>(initialInput);
@@ -172,7 +176,7 @@ export function RentCheckForm({
     if (!Number.isFinite(input.rentAmount) || input.rentAmount <= 0) {
       nextErrors.rentAmount = "Enter a rent amount greater than zero.";
     }
-    if (input.rentAmount > 50_000) {
+    if (input.rentAmount > inputLimits.rentMax) {
       nextErrors.rentAmount = "Enter a monthly-equivalent rent below £50,000.";
     }
     if (
@@ -236,7 +240,9 @@ export function RentCheckForm({
     }
 
     setSubmitGuardMessage(null);
-    onSubmit(input);
+    const includeLiveListings =
+      !onClearSavedDetails || new FormData(event.currentTarget).has("includeLiveListings");
+    onSubmit(input, includeLiveListings);
   }
 
   const isIncreaseContext = input.tenancyContext !== "current-rent-only";
@@ -251,6 +257,16 @@ export function RentCheckForm({
       <div className="section-heading">
         <h2>Rent check details</h2>
       </div>
+
+      {onClearSavedDetails && (
+        <SavedResultControls
+          inputsOnly
+          onClear={() => {
+            onClearSavedDetails();
+            formRef.current?.querySelector<HTMLInputElement>('input[autocomplete="postal-code"]')?.focus();
+          }}
+        />
+      )}
 
       <ApiKeyPanel
         apiKey={pmiApiKey}
@@ -469,6 +485,12 @@ export function RentCheckForm({
         </fieldset>
       )}
 
+      {onClearSavedDetails && pmiApiKey.trim() && (
+        <label className="checkbox-row">
+          <input type="checkbox" name="includeLiveListings" />
+          Include live PMI listings in this check
+        </label>
+      )}
       <button className="primary-button" type="submit" disabled={isChecking}>
         {isChecking ? "Checking rent..." : "Start check"}
       </button>
@@ -516,12 +538,6 @@ type TextFieldProps = {
   pattern?: string;
   onChange: (value: string) => void;
 };
-
-function isValidOptionalDate(value: string | undefined): boolean {
-  if (!value) return true;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  return value >= inputLimits.dateMin && value <= inputLimits.dateMax;
-}
 
 function TextField({
   label,

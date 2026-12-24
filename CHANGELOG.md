@@ -6,6 +6,7 @@ This project uses semantic versioning for public app updates.
 
 ## [1.0.3] – 2026-12-24
 
+- When the ONS figures change, you can review your saved details and start a new check or clear them. The app removes the old comparison and any PMI evidence.
 - Fixed the comparison with recent PMI rented records for weekly and yearly rents. The panel now converts your rent to a monthly amount before comparing it with the median, including when you reopen a saved check.
 
 ## [1.0.2] – 2026-10-06

@@ -67,7 +67,9 @@ The app runs in the browser.
 
 The full postcode stays in the browser for the normal check. The optional recent rented-record check sends only the postcode sector to Property Market Intel.
 
-The Property Market Intel API key stays in the current tab unless you choose to remember it on this device. You can clear the saved result without clearing the API key, and you can clear the API key without clearing the result.
+This browser saves your last completed check. When the ONS figures change, the app removes the old comparison and any PMI evidence. It keeps your form details, including your postcode. Review them and select **Start check** to compare your rent again. Live listings are off by default for this new check. Recent rented records always require a separate request.
+
+The Property Market Intel API key stays in the current tab unless you choose to remember it on this device. **Clear saved details** or **Clear saved result** removes the saved check, including your form details. **Clear key** removes the API key separately.
 
 The browser generates dispute-support messages from the result and selected options.
 

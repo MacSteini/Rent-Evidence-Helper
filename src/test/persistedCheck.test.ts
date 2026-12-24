@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   clearStoredCheck,
   readStoredCheck,
@@ -10,7 +10,9 @@ import type {
 } from "../types/officialRentBenchmark";
 import type { RentSearchInput } from "../types/rent";
 
-const sourceSha256 = "abc123";
+const storageKey = "market-rent-check-last-check";
+const sourceSha256 = "a".repeat(64);
+const nextSource = "b".repeat(64);
 
 const input: RentSearchInput = {
   postcode: "SW12 8AA",
@@ -59,7 +61,10 @@ describe("persisted check", () => {
 
     const storedCheck = readStoredCheck(sourceSha256);
 
-    expect(storedCheck?.version).toBe(6);
+    if (!storedCheck || !("officialBenchmarkComparison" in storedCheck)) {
+      throw new Error("Expected a completed check");
+    }
+    expect(storedCheck.version).toBe(6);
     expect(storedCheck?.officialBenchmarkComparison.userRentMonthly).toBe(2450);
     expect(storedCheck?.evidenceMode).toBe("official-only");
     expect(storedCheck?.sourceSha256).toBe(sourceSha256);
@@ -145,21 +150,103 @@ describe("persisted check", () => {
 
     const storedCheck = readStoredCheck(sourceSha256);
 
-    expect(storedCheck?.deeperComparableEvidence?.displayedCount).toBe(1);
+    if (!storedCheck || !("officialBenchmarkComparison" in storedCheck)) {
+      throw new Error("Expected a completed check");
+    }
+    expect(storedCheck.deeperComparableEvidence?.displayedCount).toBe(1);
     expect(JSON.stringify(storedCheck)).not.toContain("Hidden Address");
     expect(JSON.stringify(storedCheck)).not.toContain("uprn");
+    expect(readStoredCheck(nextSource)).toEqual({ version: 6, kind: "inputs-only", input });
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
+      version: 6, kind: "inputs-only", input
+    });
   });
 
-  it("clears version 5 checks when the ONS source hash changes", () => {
+  it("retains only form details across updates until cleared or replaced", () => {
+    const details: RentSearchInput = {
+      ...input,
+      tenancyContext: "formal-form-4a-section-13",
+      currentRentBeforeIncrease: 2050,
+      noticeReceivedAt: "2026-06-01",
+      proposedIncreaseStartsAt: "2026-08-01",
+      noticeSaysForm4A: true,
+      noticeSaysSection13: false,
+      furnished: "part-furnished",
+      condition: "good",
+      bathrooms: 2,
+      billsIncluded: false
+    };
     writeStoredCheck(
-      input,
+      details,
       comparison,
-      { warnings: [], evidenceMode: "official-only" },
+      { warnings: ["Previous warning"], evidenceMode: "official-with-pmi-warning" },
       sourceSha256
     );
 
-    expect(readStoredCheck("different-source-hash")).toBeNull();
-    expect(window.localStorage.getItem("market-rent-check-last-check")).toBeNull();
+    const retained = { version: 6, kind: "inputs-only", input: details };
+    expect(readStoredCheck(nextSource)).toEqual(retained);
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual(retained);
+    expect(readStoredCheck(nextSource)).toEqual(retained);
+    expect(readStoredCheck(sourceSha256)).toEqual(retained);
+    clearStoredCheck();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(readStoredCheck(nextSource)).toBeNull();
+  });
+
+  it("rejects malformed inputs in completed and retained checks", () => {
+    writeStoredCheck(input, comparison, { warnings: [], evidenceMode: "official-only" }, sourceSha256);
+    const completed = JSON.parse(localStorage.getItem(storageKey)!);
+    for (const change of [
+      { postcode: "invalid" }, { postcode: "CF10 1EP" }, { localAuthorityCode: "" },
+      { rentAmount: -1 }, { rentAmount: null }, { rentPeriod: "fortnight" },
+      { bedrooms: 1.5 }, { bathrooms: 11 }, { billsIncluded: "yes" },
+      { furnished: [] }, { propertyType: "invalid" }, { condition: {} },
+      { currentRentBeforeIncrease: 3000 }, { noticeSaysSection13: "true" },
+      { noticeReceivedAt: "2026-02-30" }, { apiKey: "unexpected" }
+    ]) {
+      for (const base of [completed, { version: 6, kind: "inputs-only" }]) {
+        localStorage.setItem(storageKey, JSON.stringify({ ...base, input: { ...input, ...change } }));
+        expect(readStoredCheck(nextSource)).toBeNull();
+        expect(localStorage.getItem(storageKey)).toBeNull();
+      }
+    }
+  });
+
+  it("discards invalid JSON, broken comparisons and mixed input/result states", () => {
+    writeStoredCheck(input, comparison, { warnings: [], evidenceMode: "official-only" }, sourceSha256);
+    const completed = JSON.parse(localStorage.getItem(storageKey)!);
+    for (const value of [
+      "", "{", "null", "[]", JSON.stringify({ ...completed, sourceSha256: "" }),
+      JSON.stringify({ ...completed, kind: "inputs-only" }),
+      JSON.stringify({ ...completed, officialBenchmarkComparison: {} }),
+      JSON.stringify({ ...completed, liveEvidence: {} }),
+      JSON.stringify({ version: 6, kind: "inputs-only", input, warnings: [] })
+    ]) {
+      localStorage.setItem(storageKey, value);
+      expect(readStoredCheck(nextSource)).toBeNull();
+      expect(localStorage.getItem(storageKey)).toBeNull();
+    }
+  });
+
+  it("does not restore stale evidence when storage fails", () => {
+    writeStoredCheck(input, comparison, { warnings: [], evidenceMode: "official-only" }, sourceSha256);
+    const write = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+      throw new Error("Quota exceeded");
+    });
+    try {
+      expect(readStoredCheck(nextSource)).toEqual({ version: 6, kind: "inputs-only", input });
+      expect(localStorage.getItem(storageKey)).toBeNull();
+    } finally {
+      write.mockRestore();
+    }
+    const read = vi.spyOn(localStorage, "getItem").mockImplementationOnce(() => {
+      throw new Error("Storage unavailable");
+    });
+    try {
+      expect(readStoredCheck(nextSource)).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("clears only the saved check and leaves the PMI key alone", () => {

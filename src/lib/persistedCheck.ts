@@ -10,6 +10,8 @@ import type {
 } from "../types/liveEvidence";
 import type { RentSearchInput } from "../types/rent";
 import type { EvidenceMode } from "../types/rentCheckResult";
+import { inputLimits, isValidOptionalDate } from "./inputHardening";
+import { isSupportedEnglandPostcode } from "./postcode";
 
 const storageKey = "market-rent-check-last-check";
 const storageVersion = 6;
@@ -45,29 +47,56 @@ type StoredCheck = {
   savedAt: string;
 };
 
+type RetainedInputs = {
+  version: typeof storageVersion;
+  kind: "inputs-only";
+  input: RentSearchInput;
+};
+
 type StoredCheckEvidence = Pick<
   StoredCheck,
   "liveEvidence" | "deeperComparableEvidence" | "warnings" | "evidenceMode"
 >;
 
-export function readStoredCheck(currentSourceSha256: string): StoredCheck | null {
+export function readStoredCheck(
+  currentSourceSha256: string
+): StoredCheck | RetainedInputs | null {
   const storage = getLocalStorage();
   if (!storage) return null;
 
-  const storedValue = storage.getItem(storageKey);
-  if (!storedValue) return null;
-
+  let storedValue: string | null;
   try {
-    const parsed = JSON.parse(storedValue) as Partial<StoredCheck>;
-    if (!isStoredCheck(parsed) || parsed.sourceSha256 !== currentSourceSha256) {
-      storage.removeItem(storageKey);
-      return null;
-    }
-    return parsed;
+    storedValue = storage.getItem(storageKey);
   } catch {
-    storage.removeItem(storageKey);
     return null;
   }
+  if (storedValue === null) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(storedValue);
+  } catch {
+    clearStoredCheck();
+    return null;
+  }
+  if (!isSavedState(parsed)) {
+    clearStoredCheck();
+    return null;
+  }
+  if ("kind" in parsed || parsed.sourceSha256 === currentSourceSha256) return parsed;
+
+  // Replace the whole record so even a later rollback cannot revive old evidence.
+  const retained: RetainedInputs = {
+    version: storageVersion,
+    kind: "inputs-only",
+    input: parsed.input
+  };
+  try {
+    storage.setItem(storageKey, JSON.stringify(retained));
+  } catch {
+    clearStoredCheck();
+  }
+  return retained;
 }
 
 export function writeStoredCheck(
@@ -109,11 +138,16 @@ export function clearStoredCheck(): void {
   }
 }
 
-function isStoredCheck(value: Partial<StoredCheck>): value is StoredCheck {
+function isSavedState(candidate: unknown): candidate is StoredCheck | RetainedInputs {
+  if (!candidate || typeof candidate !== "object") return false;
+  const value = candidate as Partial<StoredCheck> & { kind?: unknown };
+  if (value.version !== storageVersion || !isRentSearchInput(value.input)) return false;
+  if ("kind" in value) {
+    return value.kind === "inputs-only" && Object.keys(value).length === 3;
+  }
   return (
-    value.version === storageVersion &&
-    isRentSearchInput(value.input) &&
     isOfficialBenchmarkComparison(value.officialBenchmarkComparison) &&
+    value.input.localAuthorityCode === value.officialBenchmarkComparison.benchmark.areaCode &&
     (value.liveEvidence === undefined || isLiveEvidence(value.liveEvidence)) &&
     (value.deeperComparableEvidence === undefined ||
       isDeeperComparableEvidence(value.deeperComparableEvidence)) &&
@@ -121,29 +155,54 @@ function isStoredCheck(value: Partial<StoredCheck>): value is StoredCheck {
     value.warnings.every((warning) => typeof warning === "string") &&
     isEvidenceMode(value.evidenceMode) &&
     typeof value.sourceSha256 === "string" &&
-    value.sourceSha256.trim() !== "" &&
-    typeof value.savedAt === "string"
+    /^[a-f0-9]{64}$/i.test(value.sourceSha256) &&
+    typeof value.savedAt === "string" &&
+    Number.isFinite(Date.parse(value.savedAt))
   );
 }
+
+const formFields = new Set<string>([
+  "postcode", "localAuthorityCode", "rentAmount", "currentRentBeforeIncrease",
+  "rentPeriod", "propertyType", "bedrooms", "bathrooms", "furnished",
+  "billsIncluded", "condition", "tenancyContext", "noticeReceivedAt",
+  "proposedIncreaseStartsAt", "noticeSaysForm4A", "noticeSaysSection13"
+] satisfies (keyof RentSearchInput)[]);
 
 function isRentSearchInput(value: unknown): value is RentSearchInput {
   if (!value || typeof value !== "object") return false;
 
   const input = value as Partial<RentSearchInput>;
   return (
+    Object.keys(input).every((key) => formFields.has(key)) &&
     typeof input.postcode === "string" &&
+    input.postcode.length <= inputLimits.postcodeMaxLength &&
+    isSupportedEnglandPostcode(input.postcode) &&
     typeof input.localAuthorityCode === "string" &&
-    input.localAuthorityCode.trim() !== "" &&
-    typeof input.rentAmount === "number" &&
+    /^E0[6-9]\d{6}$/.test(input.localAuthorityCode) &&
+    isFiniteNumber(input.rentAmount) &&
+    input.rentAmount > 0 && input.rentAmount <= inputLimits.rentMax &&
     (input.currentRentBeforeIncrease === undefined ||
-      (typeof input.currentRentBeforeIncrease === "number" &&
-        Number.isFinite(input.currentRentBeforeIncrease) &&
-        input.currentRentBeforeIncrease > 0)) &&
-    typeof input.rentPeriod === "string" &&
-    typeof input.propertyType === "string" &&
-    typeof input.bedrooms === "number" &&
-    typeof input.tenancyContext === "string" &&
-    tenancyContexts.includes(input.tenancyContext as RentSearchInput["tenancyContext"])
+      (isFiniteNumber(input.currentRentBeforeIncrease) &&
+        input.currentRentBeforeIncrease > 0 &&
+        input.currentRentBeforeIncrease < input.rentAmount)) &&
+    (input.rentPeriod === "week" || input.rentPeriod === "month" || input.rentPeriod === "year") &&
+    input.propertyType !== undefined &&
+    ["flat", "house", "studio", "room", "maisonette", "other", "unknown"].includes(input.propertyType) &&
+    input.bedrooms !== undefined && Number.isInteger(input.bedrooms) &&
+    input.bedrooms >= inputLimits.bedroomMin && input.bedrooms <= inputLimits.bedroomMax &&
+    (input.bathrooms === undefined || (Number.isInteger(input.bathrooms) &&
+      input.bathrooms >= inputLimits.bathroomMin && input.bathrooms <= inputLimits.bathroomMax)) &&
+    (input.furnished === undefined ||
+      ["furnished", "part-furnished", "unfurnished", "unknown"].includes(input.furnished)) &&
+    (input.condition === undefined ||
+      ["basic", "average", "good", "newly-renovated", "unknown"].includes(input.condition)) &&
+    (input.billsIncluded === undefined || input.billsIncluded === "unknown" ||
+      typeof input.billsIncluded === "boolean") &&
+    input.tenancyContext !== undefined && tenancyContexts.includes(input.tenancyContext) &&
+    isValidOptionalDate(input.noticeReceivedAt) &&
+    isValidOptionalDate(input.proposedIncreaseStartsAt) &&
+    (input.noticeSaysForm4A === undefined || typeof input.noticeSaysForm4A === "boolean") &&
+    (input.noticeSaysSection13 === undefined || typeof input.noticeSaysSection13 === "boolean")
   );
 }
 

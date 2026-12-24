@@ -54,6 +54,14 @@ export function parseRentAmountInput(value: string): number {
   return Number(value);
 }
 
+export function isValidOptionalDate(value: unknown): boolean {
+  if (value === undefined || value === "") return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value < inputLimits.dateMin || value > inputLimits.dateMax) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export function evaluateSubmitAttempt(
   state: SubmitGuardState,
   now = Date.now()

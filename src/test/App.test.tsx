@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import dataset from "../data/official-rent-benchmarks.json";
 
 const localAuthorityLabels: Record<string, string> = {
   E06000023: "Bristol, City of (South West)",
@@ -130,6 +131,27 @@ async function selectLocalAuthority(
 async function forceAppRerender(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /privacy/i }));
   await user.keyboard("{Escape}");
+}
+
+const savedCheckKey = "market-rent-check-last-check";
+
+async function savePreviousEdition(user: ReturnType<typeof userEvent.setup>) {
+  const requests = vi.fn().mockResolvedValueOnce(listingResponse());
+  vi.stubGlobal("fetch", requests);
+  const previous = render(<App />);
+  await user.type(screen.getByLabelText(/property market intel api key/i), "pmi_live_test");
+  await user.click(screen.getByLabelText(/remember on this device/i));
+  await selectLocalAuthority(user);
+  await user.click(screen.getByRole("button", { name: /start check/i }));
+  await screen.findByRole("heading", { name: /live rental listings/i });
+  previous.unmount();
+
+  const saved = JSON.parse(localStorage.getItem(savedCheckKey)!);
+  saved.sourceSha256 = "0".repeat(64);
+  saved.officialBenchmarkComparison.selection.monthlyRent = 9999;
+  saved.warnings = ["Obsolete warning"];
+  localStorage.setItem(savedCheckKey, JSON.stringify(saved));
+  return requests.mockClear();
 }
 
 describe("App", () => {
@@ -1121,6 +1143,74 @@ describe("App", () => {
     expect(screen.getByRole("combobox", { name: /situation/i })).toHaveValue(
       "current-rent-only"
     );
+  });
+
+  it("retains inputs after an ONS update and runs a fresh local check only on request", async () => {
+    const user = userEvent.setup();
+    const requests = await savePreviousEdition(user);
+    const updated = render(<App />);
+    expect(screen.getByRole("heading", { name: /ONS rent figures have changed/i }))
+      .toBeInTheDocument();
+    expect(screen.getByLabelText(/postcode/i)).toHaveValue("SW12 8AA");
+    expect(screen.getByLabelText(/local authority/i, { selector: "input" }))
+      .toHaveValue("Lambeth (London)");
+    expect(screen.getByLabelText(/^current rent/i, { selector: "input" })).toHaveValue("2450");
+    expect(screen.queryByLabelText(/rent check result/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Obsolete warning")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/editable message/i)).not.toBeInTheDocument();
+    expect(requests).not.toHaveBeenCalled();
+    updated.unmount();
+
+    const reloaded = render(<App />);
+    expect(screen.getByRole("checkbox", { name: /include live PMI listings/i })).not.toBeChecked();
+    const rent = screen.getByLabelText(/^current rent/i, { selector: "input" });
+    await user.clear(rent);
+    await user.type(rent, "2345");
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    expect(await screen.findByText("Your monthly rent")).toBeInTheDocument();
+    expect(screen.queryByText(/ONS rent figures have changed/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /live rental listings/i })).not.toBeInTheDocument();
+    const fresh = JSON.parse(localStorage.getItem(savedCheckKey)!);
+    expect(fresh.sourceSha256).toBe(dataset.sourceSha256);
+    expect(fresh.officialBenchmarkComparison.userRentMonthly).toBe(2345);
+    expect(fresh.officialBenchmarkComparison.selection.monthlyRent)
+      .toBe(dataset.benchmarks.find(row => row.areaCode === "E09000022")!.monthlyRentOneBed);
+    expect(fresh.evidenceMode).toBe("official-only");
+    expect(fresh.warnings).toEqual([]);
+    reloaded.unmount();
+    render(<App />);
+    expect(screen.getByLabelText(/rent check result/i)).toBeInTheDocument();
+    expect(requests).not.toHaveBeenCalled();
+  });
+
+  it("clears retained details after an edit without removing the remembered PMI key", async () => {
+    const user = userEvent.setup();
+    const requests = await savePreviousEdition(user);
+    const view = render(<App />);
+    await user.clear(screen.getByLabelText(/postcode/i));
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    await user.click(screen.getByRole("button", { name: /clear saved details/i }));
+    expect(localStorage.getItem(savedCheckKey)).toBeNull();
+    expect(screen.getByLabelText(/^current rent/i, { selector: "input" })).toHaveValue("");
+    view.unmount();
+    render(<App />);
+    expect(screen.queryByText(/ONS rent figures have changed/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/postcode/i)).toHaveValue("");
+    expect(screen.getByLabelText(/property market intel api key/i)).toHaveValue("pmi_live_test");
+    expect(requests).not.toHaveBeenCalled();
+  });
+
+  it("requires a separate choice for PMI listings after a dataset change", async () => {
+    const user = userEvent.setup();
+    const requests = await savePreviousEdition(user);
+    requests.mockResolvedValueOnce(listingResponse());
+    render(<App />);
+    await user.click(screen.getByRole("checkbox", { name: /include live PMI listings/i }));
+    expect(requests).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    await screen.findByRole("heading", { name: /live rental listings/i });
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(requests.mock.calls[0][0].pathname).toBe("/v1/listings");
   });
 
   it("lets the user clear the saved result without clearing the PMI key", async () => {

@@ -170,7 +170,14 @@ export const savedResultCopy = {
   body:
     "This completed check is saved in this browser so it can survive a refresh. Clear it if you are using a shared device.",
   clearButton: "Clear saved result",
-  clearNote: "This does not clear your Property Market Intel API key."
+  clearNote: "Clearing your details does not clear your Property Market Intel API key."
+};
+
+export const retainedInputsCopy = {
+  title: "The ONS rent figures have changed",
+  body:
+    "We kept your form details in this browser and removed the old comparison and any PMI evidence. Review your details, then select Start check to use the latest figures.",
+  clearButton: "Clear saved details"
 };
 
 export const resultPlaceholderCopy = {
@@ -280,7 +287,7 @@ export const methodologyCopy = [
 ];
 
 export const privacyCopy =
-  "This app does not create an account, send inputs to third-party AI services, or use analytics. It keeps three local states separate: the API key in the current tab, an optional remembered API key on this device, and the latest completed check saved in this browser for refresh recovery. You can clear the saved result without clearing the API key, and Clear key removes the key without clearing the result. Dispute support templates are generated in this browser from the result and selected options. If you enter a Property Market Intel API key, requests go directly from this browser to Property Market Intel and may require short waits between requests. The optional recent rented-record check sends the postcode sector, not the full postcode. Local Authority is selected manually and is used for the ONS area benchmark.";
+  "This app does not create an account, send inputs to third-party AI services, or use analytics. It saves your last completed check in this browser. When the ONS data changes, only your form details remain, including your postcode. You can clear them separately from your API key. The key stays in this tab unless you choose to remember it on this device. Clear key removes it without clearing the check. Dispute support templates are generated in this browser from the result and selected options. Property Market Intel requests go directly from this browser to Property Market Intel and may require short waits between requests. The optional recent rented-record check sends the postcode sector, not the full postcode. Local Authority is selected manually and is used for the ONS area benchmark.";
 
 export const resultCopy: Record<OfficialBenchmarkStatus, ResultCopy> = {
   below_benchmark: {

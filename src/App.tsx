@@ -68,9 +68,11 @@ const initialInput: RentSearchInput = {
 };
 
 export default function App() {
-  const [storedCheck, setStoredCheck] = useState(() =>
+  const [saved, setSaved] = useState(() =>
     readStoredCheck(officialBenchmarkDataset.sourceSha256)
   );
+  const storedCheck = saved && "officialBenchmarkComparison" in saved ? saved : null;
+  const [needsRecheck, setNeedsRecheck] = useState(Boolean(saved && !storedCheck));
   const [storedPmiKey] = useState(() => readStoredPmiApiKey());
   const [pmiApiKey, setPmiApiKey] = useState(storedPmiKey.key);
   const [rememberPmiApiKey, setRememberPmiApiKey] = useState(
@@ -149,7 +151,7 @@ export default function App() {
     return requestGenerationRef.current;
   }
 
-  async function handleSubmit(input: RentSearchInput) {
+  async function handleSubmit(input: RentSearchInput, includeLiveListings: boolean) {
     const requestGeneration = invalidatePendingChecks();
     const hadVisibleWorkspace = hasStartedCheck;
     setHasStartedCheck(true);
@@ -175,7 +177,7 @@ export default function App() {
       const warnings: string[] = [];
       let liveEvidence;
 
-      if (pmiApiKey.trim()) {
+      if (includeLiveListings && pmiApiKey.trim()) {
         const cooldownSeconds = getPmiCooldownSeconds(lastPmiAttemptAt);
         if (cooldownSeconds > 0) {
           warnings.push(buildPmiCooldownMessage(cooldownSeconds));
@@ -204,6 +206,7 @@ export default function App() {
       };
 
       setResult(nextResult);
+      setNeedsRecheck(false);
       writeStoredCheck(
         nextResult.input,
         nextResult.officialBenchmarkComparison,
@@ -264,7 +267,8 @@ export default function App() {
   function handleClearSavedResult() {
     invalidatePendingChecks();
     clearStoredCheck();
-    setStoredCheck(null);
+    setSaved(null);
+    setNeedsRecheck(false);
     setResult(null);
     setHasStartedCheck(false);
     setHasClearedStaleResult(false);
@@ -477,7 +481,8 @@ export default function App() {
           )}
 
           <RentCheckForm
-            initialInput={storedCheck?.input ?? initialInput}
+            initialInput={saved?.input ?? initialInput}
+            onClearSavedDetails={needsRecheck ? handleClearSavedResult : undefined}
             resetKey={formResetKey}
             localAuthorityOptions={localAuthorityOptions}
             pmiApiKey={pmiApiKey}
