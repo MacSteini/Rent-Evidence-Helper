@@ -25,7 +25,7 @@ export function ApiKeyPanel({
           >
             Add your own Property Market Intel API key
           </a>{" "}
-          to choose a paid search. The ONS check works without a key.
+          to choose a search that uses credits. The ONS check works without a key.
           Only request listings or rented records if your PMI terms allow this
           use and you have verified the monthly prices with PMI.
         </p>
@@ -41,7 +41,7 @@ export function ApiKeyPanel({
           onChange={(event) => onApiKeyChange(event.target.value)}
         />
         <p className="hint">
-          Paste your Property Market Intel API key. The key stays in this tab
+          Paste the key alone, without quotes or a header. The key stays in this tab
           unless you choose to remember it on this device.
         </p>
       </div>

@@ -55,8 +55,7 @@ export function formatPropertyTypeLabel(value: string | undefined): string {
 export function formatSearchAreaLabel(value: string): string {
   return value
     .replace(/\bpostcode sector\b/g, "Postcode sector")
-    .replace(/\bpostcode district\b/g, "Postcode district")
-    .replace(/\boutcode\b/g, "Postcode district");
+    .replace(/\bpostcode district\b/g, "Postcode district");
 }
 
 export function formatDistance(value: number | undefined): string {

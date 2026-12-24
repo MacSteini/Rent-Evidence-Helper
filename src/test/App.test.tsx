@@ -164,8 +164,6 @@ async function savePreviousEdition(user: ReturnType<typeof userEvent.setup>) {
   const saved = JSON.parse(localStorage.getItem(savedCheckKey)!);
   expect(saved.liveEvidence.medianMonthly).toBe(2500);
   saved.sourceSha256 = "0".repeat(64);
-  saved.officialBenchmarkComparison.selection.monthlyRent = 9999;
-  saved.warnings = ["Obsolete warning"];
   localStorage.setItem(savedCheckKey, JSON.stringify(saved));
   return requests.mockClear();
 }
@@ -269,7 +267,7 @@ describe("App", () => {
     expect(screen.getByText(/England rent benchmark and dispute support/i))
       .toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "v1.0.4" })
+      screen.getByRole("link", { name: "v2.0.0" })
     ).toHaveAttribute(
       "href",
       "https://github.com/MacSteini/Rent-Evidence-Helper/blob/main/CHANGELOG.md"
@@ -436,7 +434,7 @@ describe("App", () => {
     expect(screen.getByRole("checkbox", { name: /include live PMI listings/i })).not.toBeChecked();
     const saved = () => JSON.parse(localStorage.getItem(savedCheckKey)!);
     expect(saved().liveEvidence).toBeUndefined();
-    expect(saved().evidenceMode).toBe("official-only");
+    expect(saved()).not.toHaveProperty("deeperComparableEvidence");
     const optIn = screen.getByRole("checkbox", { name: /save PMI listings/i });
     expect(optIn).not.toBeChecked();
     await user.click(optIn);
@@ -802,7 +800,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("falls back to ONS when PMI rejects the key", async () => {
+  it("keeps the independent ONS comparison when PMI rejects the key", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -821,7 +819,7 @@ describe("App", () => {
     await selectLocalAuthority(user);
     await user.click(screen.getByRole("button", { name: /start check/i }));
 
-    expect(await screen.findByText(/property market intel rejected the api key/i))
+    expect(await screen.findByText(/property market intel api key was rejected/i))
       .toBeInTheDocument();
     expect(screen.queryByText(/PMI unavailable/i)).not.toBeInTheDocument();
     expect(
@@ -1224,7 +1222,6 @@ describe("App", () => {
       .toHaveValue("Lambeth (London)");
     expect(screen.getByLabelText(/^current rent/i, { selector: "input" })).toHaveValue("2450");
     expect(screen.queryByLabelText(/rent check result/i)).not.toBeInTheDocument();
-    expect(screen.queryByText("Obsolete warning")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/editable message/i)).not.toBeInTheDocument();
     expect(requests).not.toHaveBeenCalled();
     updated.unmount();
@@ -1240,11 +1237,9 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: /live rental listings/i })).not.toBeInTheDocument();
     const fresh = JSON.parse(localStorage.getItem(savedCheckKey)!);
     expect(fresh.sourceSha256).toBe(dataset.sourceSha256);
-    expect(fresh.officialBenchmarkComparison.userRentMonthly).toBe(2345);
-    expect(fresh.officialBenchmarkComparison.selection.monthlyRent)
-      .toBe(dataset.benchmarks.find(row => row.areaCode === "E09000022")!.monthlyRentOneBed);
-    expect(fresh.evidenceMode).toBe("official-only");
-    expect(fresh.warnings).toEqual([]);
+    expect(fresh.input.rentAmount).toBe(2345);
+    expect(fresh).not.toHaveProperty("liveEvidence");
+    expect(fresh).not.toHaveProperty("warnings");
     reloaded.unmount();
     render(<App />);
     expect(screen.getByLabelText(/rent check result/i)).toBeInTheDocument();
@@ -1383,56 +1378,51 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("discards old stored checks that do not include a Local Authority", () => {
-    window.localStorage.setItem(
-      "market-rent-check-last-check",
-      JSON.stringify({
-        version: 1,
-        input: {
-          postcode: "SW12 8AA",
-          rentAmount: 2450,
-          rentPeriod: "month",
-          propertyType: "flat",
-          bedrooms: 2,
-          tenancyContext: "current-rent-only"
-        },
-        result: {
-          input: {
-            postcode: "SW12 8AA",
-            rentAmount: 2450,
-            rentPeriod: "month",
-            propertyType: "flat",
-            bedrooms: 2,
-            tenancyContext: "current-rent-only"
-          },
-          searchResult: {
-            comparables: [],
-            providerName: "Local comparable evidence",
-            searchedAt: "2026-05-29T00:00:00Z",
-            searchAreaDescription: "SW12 8 and nearby sectors",
-            warnings: [],
-            errors: []
-          },
-          estimate: {
-            userRentMonthly: 2450,
-            userRentAnnual: 29400,
-            estimatedRangeLabel: "Unavailable",
-            comparableCount: 0,
-            status: "insufficient_evidence",
-            confidence: "low",
-            confidenceScore: 0,
-            warnings: [],
-            methodologyNotes: []
-          }
-        },
-        savedAt: "2026-05-29T00:00:00Z"
-      })
-    );
-
+  it("removes a damaged saved PMI sample without rendering a spurious result", async () => {
+    const user = userEvent.setup();
+    const requests = await savePreviousEdition(user);
+    const invalid = JSON.parse(localStorage.getItem(savedCheckKey)!);
+    invalid.sourceSha256 = dataset.sourceSha256;
+    invalid.liveEvidence.medianMonthly = 0;
+    localStorage.setItem(savedCheckKey, JSON.stringify(invalid));
     render(<App />);
+    expect(screen.queryByLabelText(/rent check result/i)).toBeNull();
+    expect(localStorage.getItem(savedCheckKey)).toBeNull();
+    expect(requests).not.toHaveBeenCalled();
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    expect(screen.getByRole("heading", { name: /^official area benchmark$/i })).toBeVisible();
+    expect(requests).not.toHaveBeenCalled();
+  });
 
-    expect(screen.queryByLabelText(/rent check result/i)).not.toBeInTheDocument();
-    expect(window.localStorage.getItem("market-rent-check-last-check")).toBeNull();
+  it("discards a previous schema without restoring even complete fields", async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await selectLocalAuthority(user);
+    await user.click(screen.getByRole("button", { name: /start check/i }));
+    const prior = JSON.parse(localStorage.getItem(savedCheckKey)!);
+    view.unmount();
+    localStorage.setItem(savedCheckKey, JSON.stringify({ ...prior, version: 6 }));
+    render(<App />);
+    expect(screen.queryByLabelText(/rent check result/i)).toBeNull();
+    expect(screen.getByLabelText(/postcode/i)).toHaveValue("");
+    expect(localStorage.getItem(savedCheckKey)).toBeNull();
+  });
+
+  it("keeps a blank bedroom count empty and rejects fractional counts", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await selectLocalAuthority(user);
+    const field = screen.getByLabelText(/bedrooms/i);
+    await user.clear(field);
+    expect(field).toHaveValue(null);
+    for (const value of ["", "0", "1.5"]) {
+      await user.clear(field);
+      if (value) await user.type(field, value);
+      await user.click(screen.getByRole("button", { name: /start check/i }));
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(screen.queryByLabelText(/rent check result/i)).toBeNull();
+    }
   });
 
   it("blocks clearly unsupported non-England postcode areas", async () => {
@@ -1473,7 +1463,7 @@ describe("App", () => {
     expect(
       screen.queryByText(/^required$/i, { selector: ":not(.sr-only)" })
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText("*")).toHaveLength(3);
+    expect(screen.getAllByText("*")).toHaveLength(5);
   });
 
   it("validates editable input correctness before running a check", async () => {
@@ -1549,7 +1539,7 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: /^official area benchmark$/i })).toBeVisible();
     await act(async () => pending.resolve(listingResponse()));
     expect(screen.queryByRole("heading", { name: /live rental listings/i })).toBeNull();
-    expect(JSON.parse(localStorage.getItem(savedCheckKey)!).evidenceMode).toBe("official-only");
+    expect(JSON.parse(localStorage.getItem(savedCheckKey)!)).not.toHaveProperty("liveEvidence");
   });
 
   it.each(["before", "during"])("retains only listings saved %s a rented search across reload", async (when) => {
@@ -1721,7 +1711,9 @@ describe("App", () => {
     await act(async () => older.resolve(listingResponse()));
 
     expect(screen.getByRole("button", { name: /checking/i })).toBeDisabled();
-    expect(screen.queryByRole("heading", { name: /^official area benchmark$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^official area benchmark$/i })).toBeVisible();
+    expect(screen.getByText("Your monthly rent").nextElementSibling?.textContent).toBe("£1,800");
+    expect(screen.getByText(/checking optional PMI listings/i)).toBeVisible();
     expect(window.localStorage.getItem("market-rent-check-last-check")).toBeNull();
 
     await act(async () => newer.resolve(listingResponse()));

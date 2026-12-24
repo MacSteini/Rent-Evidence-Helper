@@ -37,7 +37,6 @@ describe("display formatters", () => {
     expect(formatSearchAreaLabel("SW12 8 postcode sector")).toBe(
       "SW12 8 Postcode sector"
     );
-    expect(formatSearchAreaLabel("SW12 outcode")).toBe("SW12 Postcode district");
     expect(formatSearchAreaLabel("SW12 postcode district")).toBe(
       "SW12 Postcode district"
     );

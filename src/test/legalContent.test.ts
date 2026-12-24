@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLegalContent, legalContent } from "../content/legalGuidance";
+import { legalContent } from "../content/legalGuidance";
 import { jurisdictionCopy } from "../content/uiCopy";
 
 describe("legalContent", () => {
@@ -14,7 +14,7 @@ describe("legalContent", () => {
   });
 
   it("limits Form 4A guidance to private assured tenancies and points to the applicable rules", () => {
-    const guidance = getLegalContent("form-4a-section-13");
+    const guidance = legalContent.find(item => item.id === "form-4a-section-13")!;
     expect(guidance.body).toContain("private assured tenancies in England");
     expect(guidance.body).toContain("Other tenancy types and older notices");
     expect(guidance.sourceUrls).toContain(

@@ -2,7 +2,7 @@ export const inputLimits = {
   postcodeMaxLength: 8,
   rentMin: 1,
   rentMax: 50_000,
-  bedroomMin: 0,
+  bedroomMin: 1,
   bedroomMax: 10,
   bathroomMin: 0,
   bathroomMax: 10,

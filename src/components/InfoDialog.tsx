@@ -27,20 +27,12 @@ export function InfoDialog({ isOpen, title, onClose, children }: InfoDialogProps
     if (isOpen) {
       previousFocusRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (typeof dialog.showModal === "function") {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute("open", "");
-      }
+      dialog.showModal();
       closeButtonRef.current?.focus();
       return;
     }
 
-    if (dialog.open && typeof dialog.close === "function") {
-      dialog.close();
-    } else {
-      dialog.removeAttribute("open");
-    }
+    if (dialog.open) dialog.close();
     previousFocusRef.current?.focus();
   }, [isOpen]);
 

@@ -6,5 +6,4 @@ export type LegalContentItem = {
   sourceTitles?: string[];
   lastCheckedAt: string;
   jurisdiction: "england";
-  status: "active" | "needs-review" | "deprecated";
 };

@@ -20,6 +20,13 @@ describe("rentMath", () => {
     );
   });
 
+  it("rejects an unknown rent period and unusable comparisons", () => {
+    expect(() => normaliseRentToMonthly(100, "day" as never)).toThrow();
+    for (const value of [0, -1, NaN, Infinity]) {
+      expect(() => percentageDifference(100, value)).toThrow();
+    }
+  });
+
   it("calculates percentage difference from a baseline", () => {
     expect(percentageDifference(1210, 1100)).toBe(10);
   });

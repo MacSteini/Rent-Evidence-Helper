@@ -75,7 +75,7 @@ class IngestError(Exception):
 @dataclass(frozen=True)
 class OnsSourceMetadata:
     dataset_page_url: str
-    source_file_url: str
+    source_file_url: Optional[str]
     release_date: str
     next_release: str
 
@@ -117,7 +117,7 @@ def main() -> int:
     parser.add_argument(
         "--input",
         type=Path,
-        help="Use a local ONS PIPR XLSX file instead of downloading the default source.",
+        help="Read a local ONS PIPR XLSX file with both release dates. Omit --source-url.",
     )
     parser.add_argument(
         "--output",
@@ -128,8 +128,8 @@ def main() -> int:
     parser.add_argument(
         "--source-url",
         help=(
-            "Use a specific ONS PIPR XLSX URL instead of discovering the current "
-            "source from the ONS dataset page."
+            "Verify the workbook URL against the current release on the ONS dataset "
+            "page before downloading. Omit --input and both date options."
         ),
     )
     parser.add_argument(
@@ -139,11 +139,11 @@ def main() -> int:
     )
     parser.add_argument(
         "--release-date",
-        help="Release date in YYYY-MM-DD format. Required only with --input.",
+        help="Release date in YYYY-MM-DD format. Required with --input and invalid without it.",
     )
     parser.add_argument(
         "--next-release",
-        help="Next release date in YYYY-MM-DD format. Required only with --input.",
+        help="Next release date in YYYY-MM-DD format. Required with --input and invalid without it.",
     )
     parser.add_argument(
         "--update-release-metadata",
@@ -181,7 +181,6 @@ def main() -> int:
                 source_path=source_path,
                 source_sha256=hashlib.sha256(source_bytes).hexdigest(),
                 source_metadata=source_metadata,
-                source_file_url=source_metadata.source_file_url if downloaded else None,
                 existing_artifact=read_existing_artifact(args.output),
             )
         finally:
@@ -213,6 +212,8 @@ def resolve_source_metadata(
     next_release: Optional[str],
 ) -> OnsSourceMetadata:
     if input_path:
+        if source_url is not None:
+            raise IngestError("Choose either --input or --source-url")
         if not release_date or not next_release:
             raise IngestError(
                 "--release-date and --next-release are required with --input"
@@ -221,12 +222,14 @@ def resolve_source_metadata(
         validate_iso_date(next_release, "--next-release")
         return OnsSourceMetadata(
             dataset_page_url=dataset_page_url,
-            source_file_url=source_url or str(input_path),
+            source_file_url=None,
             release_date=release_date,
             next_release=next_release,
         )
 
-    if source_url:
+    if release_date is not None or next_release is not None:
+        raise IngestError("Release date options require --input")
+    if source_url is not None:
         page_metadata = discover_current_source(dataset_page_url)
         assert_source_url_matches_release(source_url, page_metadata.release_date)
         return OnsSourceMetadata(
@@ -333,12 +336,16 @@ def normalise_space(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
-def resolve_source(input_path: Optional[Path], source_url: str) -> tuple[Path, bool]:
+def resolve_source(
+    input_path: Optional[Path], source_url: Optional[str]
+) -> tuple[Path, bool]:
     if input_path:
         if not input_path.exists():
             raise IngestError(f"input file does not exist: {input_path}")
         return input_path, False
 
+    if not source_url:
+        raise IngestError("Missing workbook URL")
     request = urllib.request.Request(
         source_url,
         headers={"User-Agent": USER_AGENT},
@@ -361,18 +368,18 @@ def build_artifact(
     source_path: Path,
     source_sha256: str,
     source_metadata: OnsSourceMetadata,
-    source_file_url: Optional[str],
     existing_artifact: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
+    source_file_url = source_metadata.source_file_url
     with zipfile.ZipFile(source_path) as workbook:
         shared_strings = read_shared_strings(workbook)
         sheet_path = resolve_sheet_path(workbook, TABLE_SHEET_NAME)
         use_1904_dates = workbook_uses_1904_dates(workbook)
         rows = list(read_rows(workbook, sheet_path, shared_strings))
 
-    headers = find_header_row(rows)
-    column_indexes = map_required_columns(headers)
-    data_rows = rows[headers["_row_index"] + 1 :]
+    header_index = find_header_index(rows)
+    column_indexes = map_required_columns(rows[header_index])
+    data_rows = rows[header_index + 1 :]
     latest_period = find_latest_period(data_rows, column_indexes, use_1904_dates)
     benchmarks = build_benchmarks(
         data_rows, column_indexes, latest_period, use_1904_dates
@@ -404,13 +411,15 @@ def build_artifact(
 
 
 def read_existing_artifact(path: Path) -> Optional[Dict[str, object]]:
-    if not path.exists():
-        return None
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except FileNotFoundError:
         return None
-    return value if isinstance(value, dict) else None
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise IngestError(f"Cannot read existing benchmark file: {path}") from error
+    if not isinstance(value, dict) or value.get("schemaVersion") != SCHEMA_VERSION:
+        raise IngestError(f"Unsupported benchmark file: {path}")
+    return value
 
 
 def current_ingest_timestamp(
@@ -463,21 +472,12 @@ def update_changelog(path: Path, artifact: Dict[str, object]) -> None:
         return
 
     section_heading = "## Data updates"
-    if section_heading in content:
-        updated = content.replace(section_heading, f"{section_heading}\n\n{bullet}", 1)
-    else:
-        anchor = "This project uses semantic versioning for public app updates.\n"
-        if anchor not in content:
-            raise IngestError("changelog data-update insertion point not found")
-        updated = content.replace(
-            anchor,
-            f"{anchor}\n{section_heading}\n\n{bullet}\n",
-            1,
-        )
-    if updated == content:
-        raise IngestError("changelog was not updated")
-    content = updated
-    path.write_text(content, encoding="utf-8")
+    if content.splitlines().count(section_heading) != 1:
+        raise IngestError("Expected one Data updates section in the changelog")
+    updated = re.sub(
+        r"^## Data updates$", f"{section_heading}\n\n{bullet}", content, flags=re.M
+    )
+    path.write_text(updated, encoding="utf-8")
 
 
 def update_sitemap_lastmod(path: Path, lastmod: str) -> None:
@@ -534,13 +534,13 @@ def workbook_uses_1904_dates(workbook: zipfile.ZipFile) -> bool:
         raise IngestError("workbook metadata not found") from error
 
     workbook_properties = workbook_root.find("main:workbookPr", XML_NS)
-    return workbook_properties is not None and workbook_properties.attrib.get(
-        "date1904"
-    ) in {
-        "1",
-        "true",
-        "True",
-    }
+    # Excel specifies the 1900 date system when date1904 is absent.
+    if workbook_properties is None or "date1904" not in workbook_properties.attrib:
+        return False
+    flag = workbook_properties.attrib["date1904"]
+    if flag not in {"0", "1", "false", "true"}:
+        raise IngestError("Invalid date1904 flag")
+    return flag in {"1", "true"}
 
 
 def read_rows(
@@ -550,9 +550,7 @@ def read_rows(
         for _event, element in ET.iterparse(sheet_file, events=("end",)):
             if element.tag != f"{{{XML_NS['main']}}}row":
                 continue
-            row: Dict[str, object] = {
-                "_row_index": int(element.attrib.get("r", "0")) - 1
-            }
+            row: Dict[str, object] = {}
             for cell in element.findall("main:c", XML_NS):
                 cell_ref = cell.attrib.get("r", "")
                 column = column_name(cell_ref)
@@ -583,11 +581,11 @@ def column_name(cell_ref: str) -> str:
     return match.group(1)
 
 
-def find_header_row(rows: List[Dict[str, object]]) -> Dict[str, object]:
-    for row in rows:
+def find_header_index(rows: List[Dict[str, object]]) -> int:
+    for index, row in enumerate(rows):
         values = {value for value in row.values() if isinstance(value, str)}
         if {"Time period", "Area code", "Area name"}.issubset(values):
-            return row
+            return index
     raise IngestError("header row not found in Table 1")
 
 
@@ -716,13 +714,20 @@ def required_int(
 
 def excel_serial_to_iso(value: object, use_1904_dates: bool = False) -> str:
     if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        validate_iso_date(value, "period")
         return value
     try:
-        serial = int(float(str(value)))
+        numeric = float(str(value))
+        if not numeric.is_integer():
+            raise ValueError
+        serial = int(numeric)
     except (TypeError, ValueError) as error:
         raise IngestError(f"invalid Excel date serial: {value}") from error
     base_date = datetime(1904, 1, 1) if use_1904_dates else datetime(1899, 12, 30)
-    return (base_date + timedelta(days=serial)).date().isoformat()
+    try:
+        return (base_date + timedelta(days=serial)).date().isoformat()
+    except OverflowError as error:
+        raise IngestError(f"Excel date outside supported range: {value}") from error
 
 
 if __name__ == "__main__":

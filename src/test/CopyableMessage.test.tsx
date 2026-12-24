@@ -18,7 +18,7 @@ describe("CopyableMessage", () => {
       }
     });
 
-    render(<CopyableMessage message="Short message" />);
+    render(<CopyableMessage title="Test draft" description="Test instructions" message="Short message" />);
 
     const textarea = screen.getByLabelText(/editable message/i);
     expect(textarea).toHaveStyle({ height: "72px" });
@@ -43,9 +43,9 @@ describe("CopyableMessage", () => {
       configurable: true
     });
 
-    render(<CopyableMessage message="Message to copy" />);
+    render(<CopyableMessage title="Test draft" description="Test instructions" message="Message to copy" />);
 
-    await user.click(screen.getByRole("button", { name: /copy message/i }));
+    await user.click(screen.getByRole("button", { name: /copy this message/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /could not be copied/i
@@ -59,9 +59,9 @@ describe("CopyableMessage", () => {
       configurable: true
     });
 
-    render(<CopyableMessage message="Message to copy" />);
+    render(<CopyableMessage title="Test draft" description="Test instructions" message="Message to copy" />);
 
-    await user.click(screen.getByRole("button", { name: /copy message/i }));
+    await user.click(screen.getByRole("button", { name: /copy this message/i }));
 
     expect(
       await screen.findByRole("button", { name: /message copied/i })
@@ -71,7 +71,7 @@ describe("CopyableMessage", () => {
     expect(
       await screen.findByRole(
         "button",
-        { name: /copy message/i },
+        { name: /copy this message/i },
         { timeout: 2500 }
       )
     ).toBeInTheDocument();

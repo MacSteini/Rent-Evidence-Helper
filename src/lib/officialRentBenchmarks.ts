@@ -1,3 +1,4 @@
+import { inputLimits } from "./inputHardening";
 import { normaliseRentToMonthly, percentageDifference } from "./rentMath";
 import type { RentSearchInput } from "../types/rent";
 import type {
@@ -11,22 +12,20 @@ import type {
 
 const expectedEvidenceKind = "official-area-benchmark";
 const expectedSourceName = "ONS Price Index of Private Rents";
-const rentFields: OfficialBenchmarkField[] = [
+const rentFields = [
   "monthlyRentAll",
   "monthlyRentOneBed",
   "monthlyRentTwoBed",
   "monthlyRentThreeBed",
   "monthlyRentFourOrMoreBed",
   "monthlyRentFlatMaisonette"
-];
+] as const;
 
 const fieldLabels: Record<OfficialBenchmarkField, string> = {
-  monthlyRentAll: "all properties",
   monthlyRentOneBed: "one bedroom",
   monthlyRentTwoBed: "two bedrooms",
   monthlyRentThreeBed: "three bedrooms",
-  monthlyRentFourOrMoreBed: "four or more bedrooms",
-  monthlyRentFlatMaisonette: "flat or maisonette"
+  monthlyRentFourOrMoreBed: "four or more bedrooms"
 };
 
 export function validateOfficialRentBenchmarkDataset(
@@ -123,16 +122,14 @@ export function compareRentWithOfficialBenchmark(
 }
 
 function chooseBenchmarkField(input: RentSearchInput): OfficialBenchmarkField {
-  if (input.bedrooms === 1) return "monthlyRentOneBed";
-  if (input.bedrooms === 2) return "monthlyRentTwoBed";
-  if (input.bedrooms === 3) return "monthlyRentThreeBed";
-  if (input.bedrooms >= 4) return "monthlyRentFourOrMoreBed";
-
-  if (input.propertyType === "flat" || input.propertyType === "maisonette") {
-    return "monthlyRentFlatMaisonette";
+  const { bedrooms } = input;
+  if (!Number.isInteger(bedrooms) || bedrooms < inputLimits.bedroomMin || bedrooms > inputLimits.bedroomMax) {
+    throw new Error("Enter a whole number of bedrooms from 1 to 10.");
   }
-
-  return "monthlyRentAll";
+  if (bedrooms === 1) return "monthlyRentOneBed";
+  if (bedrooms === 2) return "monthlyRentTwoBed";
+  if (bedrooms === 3) return "monthlyRentThreeBed";
+  return "monthlyRentFourOrMoreBed";
 }
 
 function classifyOfficialBenchmarkDifference(

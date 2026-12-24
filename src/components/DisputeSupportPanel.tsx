@@ -154,12 +154,6 @@ export function DisputeSupportPanel({ result }: DisputeSupportPanelProps) {
         message={message}
         title={selectedTemplate.title}
         description={selectedTemplate.summary}
-        textareaLabel={disputeSupportCopy.editableLabel}
-        copyLabel={disputeSupportCopy.copyButton}
-        copiedLabel={disputeSupportCopy.copiedButton}
-        copyError={disputeSupportCopy.copyError}
-        className="copyable-template"
-        headingLevel="h3"
       />
 
       <section className="official-routes" aria-labelledby="official-routes-title">

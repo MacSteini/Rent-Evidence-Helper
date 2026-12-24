@@ -1,28 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { disputeSupportCopy } from "../content/uiCopy";
 
 type CopyableMessageProps = {
   message: string;
-  title?: string;
-  description?: string;
-  textareaLabel?: string;
-  copyLabel?: string;
-  copiedLabel?: string;
-  copyError?: string;
-  className?: string;
-  headingLevel?: "h2" | "h3";
+  title: string;
+  description: string;
 };
 
-export function CopyableMessage({
-  message,
-  title = "Optional message template",
-  description = "Edit this before using it. Sending a message does not pause or extend any tribunal deadline.",
-  textareaLabel = "Editable message",
-  copyLabel = "Copy message",
-  copiedLabel = "Message copied.",
-  copyError = "The message could not be copied. Select the text and copy it manually.",
-  className = "panel",
-  headingLevel = "h2"
-}: CopyableMessageProps) {
+export function CopyableMessage({ message, title, description }: CopyableMessageProps) {
   const [draft, setDraft] = useState(message);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -59,16 +44,14 @@ export function CopyableMessage({
     }
   }
 
-  const Heading = headingLevel;
-
   return (
-    <section className={className} aria-labelledby="message-title">
+    <section className="copyable-template" aria-labelledby="message-title">
       <div className="section-heading">
-        <Heading id="message-title">{title}</Heading>
+        <h3 id="message-title">{title}</h3>
         <p>{description}</p>
       </div>
       <label className="field">
-        <span>{textareaLabel}</span>
+        <span>{disputeSupportCopy.editableLabel}</span>
         <textarea
           ref={textareaRef}
           value={draft}
@@ -85,11 +68,11 @@ export function CopyableMessage({
         aria-live="polite"
         onClick={copyMessage}
       >
-        {copyStatus === "copied" ? copiedLabel : copyLabel}
+        {copyStatus === "copied" ? disputeSupportCopy.copiedButton : disputeSupportCopy.copyButton}
       </button>
       {copyStatus === "failed" && (
         <p className="form-error" role="alert">
-          {copyError}
+          {disputeSupportCopy.copyError}
         </p>
       )}
     </section>

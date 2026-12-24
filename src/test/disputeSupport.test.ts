@@ -4,7 +4,6 @@ import {
   buildDisputeMessageTemplate,
   getAdvisedDisputeSupportSelection,
   getAvailableDisputeTemplateIds,
-  getDefaultDisputeSupportSelection,
   getDisputeEvidenceOptionAdvisories
 } from "../lib/disputeSupport";
 import type { RentCheckResult } from "../types/rentCheckResult";
@@ -15,7 +14,7 @@ describe("dispute support templates", () => {
     const message = buildDisputeMessageTemplate(
       result,
       "ask-for-evidence",
-      getDefaultDisputeSupportSelection(result)
+      getAdvisedDisputeSupportSelection(result, "ask-for-evidence")
     );
 
     expect(message).toContain("Dear Landlord/Landlady/Agent");
@@ -76,7 +75,7 @@ describe("dispute support templates", () => {
         warnings: []
       }
     });
-    const defaults = getDefaultDisputeSupportSelection(result);
+    const defaults = getAdvisedDisputeSupportSelection(result, "ask-for-evidence");
     expect(defaults.includePmiLive).toBe(false);
     expect(defaults.includePmiDeeper).toBe(false);
     const message = buildDisputeMessageTemplate(result, "negotiate-informally", {
@@ -93,7 +92,7 @@ describe("dispute support templates", () => {
     expect(message).toContain("£2,150 per month");
 
     const withoutPmi = buildDisputeMessageTemplate(result, "negotiate-informally", {
-      ...getDefaultDisputeSupportSelection(result),
+      ...getAdvisedDisputeSupportSelection(result, "ask-for-evidence"),
       includePmiLive: false,
       includePmiDeeper: false
     });
@@ -119,7 +118,7 @@ describe("dispute support templates", () => {
     const message = buildDisputeMessageTemplate(
       informalResult,
       "negotiate-informally",
-      getDefaultDisputeSupportSelection(informalResult)
+      getAdvisedDisputeSupportSelection(informalResult, "ask-for-evidence")
     );
 
     expect(message).not.toContain("notice received:");
@@ -139,7 +138,7 @@ describe("dispute support templates", () => {
     const message = buildDisputeMessageTemplate(
       result,
       "ask-for-evidence",
-      getDefaultDisputeSupportSelection(result)
+      getAdvisedDisputeSupportSelection(result, "ask-for-evidence")
     );
 
     expect(message).toContain(
@@ -167,7 +166,7 @@ describe("dispute support templates", () => {
     const message = buildDisputeMessageTemplate(
       formalResult,
       "formal-notice-query",
-      getDefaultDisputeSupportSelection(formalResult)
+      getAdvisedDisputeSupportSelection(formalResult, "ask-for-evidence")
     );
 
     expect(message).toContain("Form 4A / section 13 notice");
@@ -183,7 +182,7 @@ describe("dispute support templates", () => {
     const message = buildDisputeMessageTemplate(
       result,
       "tribunal-route-preparation",
-      getDefaultDisputeSupportSelection(result)
+      getAdvisedDisputeSupportSelection(result, "ask-for-evidence")
     );
 
     expect(message).toContain("check the tribunal guidance and deadlines now");
@@ -238,7 +237,7 @@ describe("dispute support templates", () => {
       });
 
     const forcedSelection = {
-      ...getDefaultDisputeSupportSelection(result),
+      ...getAdvisedDisputeSupportSelection(result, "ask-for-evidence"),
       includeOnsBenchmark: true,
       includePmiLive: true
     };
@@ -356,6 +355,10 @@ function buildResult(overrides: Partial<RentCheckResult> = {}): RentCheckResult 
       rentPeriod: "month",
       propertyType: "flat",
       bedrooms: 2,
+      bathrooms: 1,
+      furnished: "unknown",
+      billsIncluded: "unknown",
+      condition: "unknown",
       tenancyContext: "current-rent-only"
     },
     officialBenchmarkComparison: {

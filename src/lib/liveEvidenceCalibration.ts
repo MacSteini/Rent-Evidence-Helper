@@ -233,7 +233,7 @@ function getFreshnessLabel(
   }
 
   const searchedAt = parseEvidenceDate(evidence.searchedAt)?.date ?? null;
-  if (!searchedAt) return "Mixed freshness";
+  if (!searchedAt) return "Unknown freshness";
 
   const datedRows = evidence.listings
     .map((listing) => parseEvidenceDate(listing.listedDate)?.date ?? null)
@@ -312,7 +312,7 @@ function getComparableFreshnessLabel(
   }
 
   const searchedAt = parseEvidenceDate(evidence.searchedAt)?.date ?? null;
-  if (!searchedAt) return "Mixed freshness";
+  if (!searchedAt) return "Unknown freshness";
 
   const datedRows = evidence.comparables
     .map((comparable) => parseEvidenceDate(comparable.evidenceDate)?.date ?? null)

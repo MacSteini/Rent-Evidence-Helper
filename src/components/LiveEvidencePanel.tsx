@@ -85,7 +85,7 @@ export function LiveEvidencePanel({
               <tr key={listing.id}>
                 <td>
                   <span className="cell-label">Area</span>
-                  {listing.postcodeSector ?? evidence.searchAreaDescription}
+                  {listing.postcodeSector ?? "Not shown"}
                 </td>
                 <td>
                   <span className="cell-label">Type</span>

@@ -13,7 +13,6 @@ import type {
   DisputeEvidenceOptionAdvisory,
   DisputeSupportSelection,
   DisputeTemplateId,
-  DisputeTemplateOption,
   DisputeTemplateSuitability
 } from "../types/disputeSupport";
 
@@ -35,12 +34,6 @@ export function getAvailableDisputeTemplateIds(
     }
     return true;
   });
-}
-
-export function getDefaultDisputeSupportSelection(
-  result: RentCheckResult
-): DisputeSupportSelection {
-  return getAdvisedDisputeSupportSelection(result, "ask-for-evidence");
 }
 
 export function getAdvisedDisputeSupportSelection(

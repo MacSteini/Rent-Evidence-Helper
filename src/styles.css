@@ -270,7 +270,6 @@ main {
 }
 
 .intro-band,
-.info-band,
 .workspace-grid {
   max-width: 1260px;
   margin: 0 auto;
@@ -595,7 +594,6 @@ legend {
   margin-bottom: 0;
 }
 
-.provider-note,
 .api-key-panel .hint {
   color: var(--muted);
   font-size: 0.9rem;
@@ -1133,72 +1131,6 @@ dd {
   line-height: 1.18;
 }
 
-.range-chart {
-  margin: 1rem 0;
-}
-
-.range-track {
-  height: 1.1rem;
-  border-radius: 999px;
-  background: #dbe8e5;
-  overflow: hidden;
-}
-
-.range-fill {
-  display: block;
-  height: 100%;
-  background: var(--teal);
-}
-
-.range-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.4rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.confidence-block {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.confidence-block div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.confidence-block p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
-.confidence-details {
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.confidence-details summary {
-  cursor: pointer;
-  color: var(--navy);
-  font-weight: 800;
-}
-
-.confidence-details p {
-  margin-top: 0.6rem;
-}
-
-meter {
-  width: 100%;
-  height: 0.75rem;
-}
-
 .warning-list,
 .evidence-help,
 .guidance-grid article {
@@ -1496,14 +1428,6 @@ th {
   color: var(--teal-dark);
 }
 
-.info-band {
-  margin-top: 1.25rem;
-  padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
 .site-footer {
   display: flex;
   flex-direction: column;
@@ -1670,7 +1594,6 @@ th {
     font-size: 1.08rem;
   }
 
-  .info-band,
   .panel,
   .result-panel,
   .live-evidence-panel,

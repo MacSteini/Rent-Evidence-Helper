@@ -15,8 +15,7 @@ export const legalContent: LegalContentItem[] = [
       "Assured periodic tenancies: rent increases"
     ],
     lastCheckedAt: "2026-10-06",
-    jurisdiction: "england",
-    status: "active"
+    jurisdiction: "england"
   },
   {
     id: "first-tier-tribunal",
@@ -32,8 +31,7 @@ export const legalContent: LegalContentItem[] = [
       "Assured tenancy forms"
     ],
     lastCheckedAt: "2026-12-24",
-    jurisdiction: "england",
-    status: "active"
+    jurisdiction: "england"
   },
   {
     id: "form-4a-section-13",
@@ -49,8 +47,7 @@ export const legalContent: LegalContentItem[] = [
       "Assured periodic tenancies: rent increases"
     ],
     lastCheckedAt: "2026-10-06",
-    jurisdiction: "england",
-    status: "active"
+    jurisdiction: "england"
   },
   {
     id: "evidence-notice",
@@ -59,15 +56,6 @@ export const legalContent: LegalContentItem[] = [
       "Use this result as a market-evidence check only. Compare it with evidence you collect and check official guidance before acting or sending any formal challenge. It is not legal advice and does not decide the legal market rent.",
     sourceUrls: [],
     lastCheckedAt: "2026-10-06",
-    jurisdiction: "england",
-    status: "active"
+    jurisdiction: "england"
   }
 ];
-
-export function getLegalContent(id: string): LegalContentItem {
-  const item = legalContent.find((entry) => entry.id === id);
-  if (!item) {
-    throw new Error(`Missing legal content item: ${id}`);
-  }
-  return item;
-}

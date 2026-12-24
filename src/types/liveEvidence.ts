@@ -1,4 +1,4 @@
-import type { PropertyType, RentPeriod, RentSearchInput } from "./rent";
+import type { PropertyType, RentPeriod } from "./rent";
 
 export type LiveEvidenceKind = "licensed-live";
 
@@ -8,6 +8,8 @@ export type DeeperComparableRecordKind = "historical-rented-records";
 export type LiveEvidenceProvider = "property-market-intel";
 
 export type LiveEvidenceFailureCode =
+  | "unconfirmed-prices"
+  | "invalid-postcode"
   | "missing-key"
   | "invalid-key"
   | "quota-or-rate-limit"
@@ -65,7 +67,7 @@ export type LiveRentalEvidenceResult = {
   provider: LiveEvidenceProvider;
   searchedAt: string;
   searchAreaDescription: string;
-  totalCount: number;
+  totalCount?: number;
   displayedCount: number;
   medianMonthly?: number;
   minimumMonthly?: number;
@@ -82,7 +84,7 @@ export type DeeperComparableEvidenceResult = {
   searchAreaDescription: string;
   dateWindowStart: string;
   dateWindowEnd: string;
-  totalCount: number;
+  totalCount?: number;
   displayedCount: number;
   medianMonthly?: number;
   minimumMonthly?: number;
@@ -108,9 +110,4 @@ export type PmiEvidenceLayerComparison = {
   medianDifferenceMonthly?: number;
   medianDifferencePercent?: number;
   message: string;
-};
-
-export type LiveEvidenceRequest = {
-  input: RentSearchInput;
-  apiKey: string;
 };

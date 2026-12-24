@@ -132,36 +132,12 @@ describe("official rent benchmark domain", () => {
     });
   });
 
-  it("uses flat or maisonette benchmark only without a plausible bedroom count", () => {
-    expect(
-      selectOfficialBenchmarkField(
-        input({ bedrooms: 0, propertyType: "flat" }),
-        fieldSelectionBenchmark
-      )
-    ).toMatchObject({
-      field: "monthlyRentFlatMaisonette",
-      monthlyRent: 1500
-    });
-
-    expect(
-      selectOfficialBenchmarkField(
-        input({ bedrooms: 0, propertyType: "maisonette" }),
-        fieldSelectionBenchmark
-      )
-    ).toMatchObject({
-      field: "monthlyRentFlatMaisonette",
-      monthlyRent: 1500
-    });
-
-    expect(
-      selectOfficialBenchmarkField(
-        input({ bedrooms: 0, propertyType: "unknown" }),
-        fieldSelectionBenchmark
-      )
-    ).toMatchObject({
-      field: "monthlyRentAll",
-      monthlyRent: 2000
-    });
+  it.each([0, -1, 1.5, 11, NaN])("rejects %s bedrooms without substituting another benchmark", (bedrooms) => {
+    for (const propertyType of ["flat", "maisonette", "unknown"] as const) {
+      expect(() => selectOfficialBenchmarkField(
+        input({ bedrooms, propertyType }), fieldSelectionBenchmark
+      )).toThrow(/bedroom/i);
+    }
   });
 
   it("normalises weekly, monthly and yearly rents before comparison", () => {
@@ -190,43 +166,43 @@ describe("official rent benchmark domain", () => {
   it("classifies benchmark percentage differences at the agreed thresholds", () => {
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 89.99, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 89.99, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("below_benchmark");
 
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 90, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 90, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("near_benchmark");
 
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 110, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 110, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("near_benchmark");
 
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 110.01, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 110.01, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("above_benchmark");
 
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 120, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 120, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("above_benchmark");
 
     expect(
       compareRentWithOfficialBenchmark(
-        input({ rentAmount: 120.01, bedrooms: 0, propertyType: "unknown" }),
-        { ...lambeth, monthlyRentAll: 100 }
+        input({ rentAmount: 120.01, bedrooms: 1 }),
+        { ...lambeth, monthlyRentOneBed: 100 }
       ).status
     ).toBe("substantially_above_benchmark");
   });

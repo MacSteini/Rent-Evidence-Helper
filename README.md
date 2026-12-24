@@ -10,6 +10,10 @@ This repository contains the source for the GitHub Pages version of the app.
 
 See [changelog](CHANGELOG.md) for public app changes.
 
+## Using version 2
+
+Use a current browser with JavaScript enabled. Version 2 removes checks saved by version 1 when you open the app. You will need to enter your details again. This change leaves your separately stored API key and theme preference alone.
+
 ## What it does
 
 - Compares the entered rent with the ONS monthly private-rent estimate for the selected Local Authority.
@@ -36,7 +40,7 @@ See [changelog](CHANGELOG.md) for public app changes.
 1. Enter the rental property’s postcode.
 2. Select the Local Authority manually.
 3. Enter your current or proposed rent and select the rent period. The app converts weekly and yearly amounts to monthly rent for the ONS, live listing and rented-record comparisons.
-4. Choose the property details that best match the rental property.
+4. Enter the number of bedrooms (1 to 10) and bathrooms (0 to 10) as whole numbers. The ONS groups properties with four or more bedrooms together. This check cannot compare a home with no separate bedroom.
 5. Select the situation: current rent only, informal proposed increase, or Form 4A / section 13 notice.
 6. For optional live listings, enter your Property Market Intel (PMI) key and select the listings box after checking the price basis and your terms.
 7. Select **Start check** and review the ONS result first.
@@ -51,9 +55,9 @@ The main result uses the ONS Price Index of Private Rents monthly price statisti
 
 ### Property Market Intel
 
-A saved key alone never starts a PMI search. Check your licence and confirm with PMI that the prices for the search you want are in pounds per month. If you are unsure, leave the box unticked and use the ONS comparison.
+Enter only the API key, without quotes or an authorisation header. A saved key alone never starts a PMI search. Check your licence and confirm with PMI that the prices for the search you want are in pounds per month. If you are unsure, leave the box unticked and use the ONS comparison.
 
-Each [live listings request](https://www.propertymarketintel.com/api-docs/reference/listings) costs one credit. The app checks the rental type in the response and excludes records with conflicting types, currencies or rent periods. It uses a monthly price field where available. A price without a period requires your confirmation for that search.
+Each [live listings request](https://www.propertymarketintel.com/api-docs/reference/listings) costs one credit. The app checks the rental type in the response and excludes records with conflicting types, currencies or rent periods. Only a numeric price is usable, and you must confirm its monthly basis for each search. A missing listing date, property type or postcode sector stays unknown.
 
 The app treats live rental listings as asking-rent context. They are not achieved rents and not a tribunal decision.
 
@@ -69,9 +73,9 @@ The app runs in the browser.
 
 Your full postcode stays in the browser. Each optional search sends PMI your key and bedroom count. Live listings use the postcode district. Rented records use the postcode sector and the date range.
 
-PMI evidence stays out of browser storage and draft messages by default. Select **Save PMI listings** or **Save PMI rented records** only if your licence permits local storage. Starting a new check resets both choices. The app discards older PMI evidence saved without this choice. Only add a median to a message if your licence allows you to share it. Check any requirements for crediting PMI before you send the message.
+PMI evidence stays out of browser storage and draft messages by default. Select **Save PMI listings** or **Save PMI rented records** only if your licence permits local storage. Starting a new check resets both choices. Only add a median to a message if your licence allows you to share it. Check any requirements for crediting PMI before you send the message.
 
-The browser saves your form details and ONS result when storage is available. When the ONS figures change, the app removes the old comparison and any PMI evidence. It keeps your form details, including your postcode. Review them and select **Start check** to compare your rent again. Live listings are off by default for this new check. Recent rented records always require a separate request.
+The browser saves your form details and the ONS edition when storage is available. The app recalculates the comparison when you reopen the check. When the ONS figures change, the app removes the old comparison and any PMI evidence. It keeps your form details, including your postcode. Review them and select **Start check** to compare your rent again. Live listings are off by default for this new check. Recent rented records always require a separate request.
 
 The Property Market Intel API key stays in the current tab unless you choose to remember it on this device. **Clear saved details** or **Clear saved result** removes the saved check, including your form details. **Clear key** removes the API key separately.
 
@@ -81,7 +85,7 @@ The browser generates dispute-support messages from the result and selected opti
 
 Bug reports, focused fixes and documentation improvements are welcome.
 
-Use Node.js 24 and npm. From the repository root, install the locked dependencies and run the checks:
+Use Node.js 24.15.0 or later in the 24.x series and npm. From the repository root, install the locked dependencies and run the checks:
 
 ```sh
 npm ci
@@ -96,6 +100,10 @@ npm run build
 Keep changes narrow, test the flow you changed, and include the checks or manual verification that match the touched area. Do not include API keys, raw Property Market Intel responses, full addresses, UPRNs, private tenant notes or other personal data in issues, commits, fixtures or screenshots.
 
 Please report security or privacy issues privately instead of publishing exploit details.
+
+### Refreshing ONS data
+
+For an ONS refresh, `npm run ingest:ons:pipr` discovers the current workbook. To select a URL, pass `-- --source-url URL`. The script still checks the current ONS release. For a local workbook, use `-- --input FILE --release-date YYYY-MM-DD --next-release YYYY-MM-DD`. The two dates apply only to local files. Choose one source per run.
 
 ### Publishing to GitHub Pages
 

@@ -3,7 +3,6 @@ import {
   buildPmiComparableDateWindow,
   buildPmiComparablesUrl,
   buildPmiListingsUrl,
-  normalisePmiApiKey,
   normalisePmiComparablesResponse,
   normalisePmiListingsResponse,
   PmiEvidenceError,
@@ -20,6 +19,9 @@ const input: RentSearchInput = {
   propertyType: "flat",
   bedrooms: 2,
   bathrooms: 1,
+  furnished: "unknown",
+  billsIncluded: "unknown",
+  condition: "unknown",
   tenancyContext: "current-rent-only"
 };
 
@@ -31,7 +33,7 @@ const pmiResponse = {
       uprn: "secret-uprn",
       address: "1 Private Street",
       postcode: "SW12 8AA",
-      price_pcm: 2400,
+      price: 2400,
       bedrooms: 2,
       property_type: "Flat",
       listed_date: "2026-05-01",
@@ -42,8 +44,8 @@ const pmiResponse = {
       uprn: "another-secret-uprn",
       address: "2 Private Street",
       postcode: "SW12 8AB",
-      price_pcm: 2600,
-      bedrooms: "2",
+      price: 2600,
+      bedrooms: 2,
       property_type: "Flat",
       listed_date: "2026-05-02",
       distance_m: "456",
@@ -61,7 +63,7 @@ const pmiComparablesResponse = {
       uprn: "secret-comparable-uprn",
       address: "10 Hidden Comparable Street",
       postcode: "SW12 8AA",
-      price_pcm: 2300,
+      price: 2300,
       date: "2026-04-01",
       bedrooms: 2,
       property_type: "Flat",
@@ -71,9 +73,9 @@ const pmiComparablesResponse = {
       uprn: "secret-comparable-uprn-2",
       address: "11 Hidden Comparable Street",
       postcode: "SW12 8AB",
-      price_pcm: "2500",
+      price: 2500,
       date: "2026-03-01",
-      bedrooms: "2",
+      bedrooms: 2,
       property_type: "f",
       distance_m: "270"
     }
@@ -148,28 +150,56 @@ describe("Property Market Intel provider", () => {
   it("excludes sale, weekly, invalid and non-GBP rows even with confirmed defaults", () => {
     const live = normalisePmiListingsResponse({
       type: "rent", listings: [
-        { price_pcm: 2000, url: "data:text/plain,invalid" },
-        { price: "0x500" }, { price: "1e3" }, { type: "sale", price_pcm: 500000 },
+        { price: 2000, url: "data:text/plain,invalid" },
+        { price: "0x500" }, { price: "1e3" }, { type: "sale", price: 500000 },
         { price: 600, price_period: "week" }, { price: 2250, currency: "USD" },
-        { price_pcm: -1, price: 1280 }
+        { price_pcm: 1280 }
       ]
     }, input, "2026-05-30T00:00:00Z", true);
     expect(live.listings[0].sourceUrl).toBeUndefined();
     expect(live.listings.map(row => row.rentMonthly)).toEqual([2000]);
     const rented = normalisePmiComparablesResponse({
       comp_type: "rented", comparables: [
-        { price_pcm: 2050 }, { comp_type: "sold", price: 500000 },
+        { price: 2050 }, { comp_type: "sold", price: 500000 },
         { price: 500, rent_period: "weekly" }, { price: 1200, currency: "EUR" }
       ].map(row => ({ ...row, date: "2026-04-01" }))
     }, input, "2026-05-30T00:00:00Z", true);
     expect(rented.comparables.map(row => row.rentMonthly)).toEqual([2050]);
   });
 
+  it("rejects responses exceeding the requested page size", () => {
+    const now = "2026-05-30T00:00:00Z";
+    const rows = Array.from({ length: 11 }, () => ({ price: 2150, date: "2026-04-01" }));
+    expect(() => normalisePmiListingsResponse({ type: "rent", listings: rows }, input, now, true))
+      .toThrow(/page size/i);
+    expect(() => normalisePmiComparablesResponse({ comp_type: "rented", comparables: rows }, input, now, true))
+      .toThrow(/page size/i);
+  });
+
+  it("never borrows search fields or crawl dates for missing evidence", () => {
+    const now = "2026-05-30T00:00:00Z";
+    const live = normalisePmiListingsResponse({
+      type: "rent", listings: [{ price: 2300, date_crawled: now, created_at: now }]
+    }, input, now, true);
+    expect(live.listings[0].listedDate).toBeUndefined();
+    expect(live.listings[0].propertyType).toBeUndefined();
+    expect(live.totalCount).toBeUndefined();
+    const rented = normalisePmiComparablesResponse({
+      comp_type: "rented", count: 7, comparables: [{ price: 2200, date: "2026-04-01" }]
+    }, input, now, true);
+    expect(rented.comparables[0].postcodeSector).toBeUndefined();
+    expect(rented.comparables[0].propertyType).toBeUndefined();
+    expect(rented.totalCount).toBeUndefined();
+    expect(() => buildPmiListingsUrl({ ...input, postcode: "invalid" })).toThrow();
+    expect(() => buildPmiComparableDateWindow(new Date(NaN))).toThrow();
+  });
+
   it("normalises listings without exposing exact address or UPRN", () => {
     const evidence = normalisePmiListingsResponse(
       pmiResponse,
       input,
-      "2026-05-29T00:00:00Z"
+      "2026-05-29T00:00:00Z",
+      true
     );
 
     expect(evidence.evidenceKind).toBe("licensed-live");
@@ -197,7 +227,7 @@ describe("Property Market Intel provider", () => {
             uprn: "secret-uprn",
             full_address: "Hidden Address",
             postcode: "SW12 9RF",
-            price_pcm: 2350,
+            price: 2350,
             bedrooms: 2,
             property_type: "f",
             date_crawled: "2026-05-29T12:00:00Z",
@@ -207,7 +237,8 @@ describe("Property Market Intel provider", () => {
         ]
       },
       input,
-      "2026-05-29T00:00:00Z"
+      "2026-05-29T00:00:00Z",
+      true
     );
 
     expect(evidence.totalCount).toBe(117);
@@ -216,23 +247,23 @@ describe("Property Market Intel provider", () => {
       postcodeSector: "SW12 9",
       rentMonthly: 2350,
       propertyType: "flat",
-      listedDate: "2026-05-29"
+      listedDate: undefined
     });
     expect(JSON.stringify(evidence)).not.toContain("Hidden Address");
     expect(JSON.stringify(evidence)).not.toContain("secret-uprn");
   });
 
   it("maps API auth, quota and empty-result failures", async () => {
-    await expect(searchPmiLiveRentalListings(input, "")).rejects.toMatchObject({
+    await expect(searchPmiLiveRentalListings(input, "", true)).rejects.toMatchObject({
       code: "missing-key"
     });
 
     await expect(
-      searchPmiLiveRentalListings(input, "bad-key", responseFetch(401, {}))
+      searchPmiLiveRentalListings(input, "bad-key", true, responseFetch(401, {}))
     ).rejects.toMatchObject({ code: "invalid-key" });
 
     await expect(
-      searchPmiLiveRentalListings(input, "rate-limited", responseFetch(429, {}))
+      searchPmiLiveRentalListings(input, "rate-limited", true, responseFetch(429, {}))
     ).rejects.toMatchObject({ code: "quota-or-rate-limit" });
 
     expect(() =>
@@ -254,7 +285,7 @@ describe("Property Market Intel provider", () => {
 
   it("maps malformed successful listing responses to a controlled PMI error", async () => {
     await expect(
-      searchPmiLiveRentalListings(input, "pmi_live_test", malformedJsonFetch())
+      searchPmiLiveRentalListings(input, "pmi_live_test", true, malformedJsonFetch())
     ).rejects.toMatchObject({
       code: "malformed-response",
       message: "Property Market Intel returned a malformed live listing response."
@@ -265,7 +296,7 @@ describe("Property Market Intel provider", () => {
     await expect(
       searchPmiLiveRentalListings(
         input,
-        "pmi_live_test",
+        "pmi_live_test", true,
         responseFetch(200, { total_count: 1, listings: "not-an-array" })
       )
     ).rejects.toMatchObject({
@@ -278,7 +309,8 @@ describe("Property Market Intel provider", () => {
     const evidence = normalisePmiComparablesResponse(
       pmiComparablesResponse,
       input,
-      "2026-05-30T00:00:00Z"
+      "2026-05-30T00:00:00Z",
+      true
     );
 
     expect(evidence.evidenceKind).toBe("licensed-comparables");
@@ -310,29 +342,30 @@ describe("Property Market Intel provider", () => {
         comparables: [
           {
             postcode: "SW12 8AA",
-            price_pcm: 2300,
+            price: 2300,
             date: "2026-04-01",
             bedrooms: 2,
             property_type: "Flat"
           },
           {
             postcode: "SW12 8AB",
-            price_pcm: 9999,
+            price: 9999,
             date: "2024-04-01",
             bedrooms: 2,
             property_type: "Flat"
           },
           {
             postcode: "SW12 8AC",
-            price_pcm: 2500,
-            date: "15/04/2026",
+            price: 2500,
+            date: "2026-04-15",
             bedrooms: 2,
             property_type: "Flat"
           }
         ]
       },
       input,
-      "2026-05-30T00:00:00Z"
+      "2026-05-30T00:00:00Z",
+      true
     );
 
     expect(evidence.displayedCount).toBe(2);
@@ -353,7 +386,7 @@ describe("Property Market Intel provider", () => {
           comparables: [
             {
               postcode: "SW12 8AA",
-              price_pcm: 2300,
+              price: 2300,
               date: "2024-04-01",
               bedrooms: 2,
               property_type: "Flat"
@@ -361,7 +394,8 @@ describe("Property Market Intel provider", () => {
           ]
         },
         input,
-        "2026-05-30T00:00:00Z"
+        "2026-05-30T00:00:00Z",
+        true
       )
     ).toThrow(/none within the last 12 months/i);
     expect(() =>
@@ -373,7 +407,7 @@ describe("Property Market Intel provider", () => {
           comparables: [
             {
               postcode: "SW12 8AA",
-              price_pcm: 2300,
+              price: 2300,
               date: "2024-04-01",
               bedrooms: 2,
               property_type: "Flat"
@@ -381,22 +415,23 @@ describe("Property Market Intel provider", () => {
           ]
         },
         input,
-        "2026-05-30T00:00:00Z"
+        "2026-05-30T00:00:00Z",
+        true
       )
     ).toThrow(/does not include records outside the last 12 months/i);
   });
 
   it("maps deeper comparable failures and calls PMI with a bearer token", async () => {
-    await expect(searchPmiDeeperComparables(input, "")).rejects.toMatchObject({
+    await expect(searchPmiDeeperComparables(input, "", true)).rejects.toMatchObject({
       code: "missing-key"
     });
 
     await expect(
-      searchPmiDeeperComparables(input, "bad-key", responseFetch(401, {}))
+      searchPmiDeeperComparables(input, "bad-key", true, responseFetch(401, {}))
     ).rejects.toMatchObject({ code: "invalid-key" });
 
     await expect(
-      searchPmiDeeperComparables(input, "rate-limited", responseFetch(402, {}))
+      searchPmiDeeperComparables(input, "rate-limited", true, responseFetch(402, {}))
     ).rejects.toMatchObject({ code: "quota-or-rate-limit" });
 
     await expect(() =>
@@ -415,7 +450,7 @@ describe("Property Market Intel provider", () => {
     });
     const evidence = await searchPmiDeeperComparables(
       input,
-      "pmi_live_test",
+      "pmi_live_test", true,
       fetchMock
     );
 
@@ -432,7 +467,7 @@ describe("Property Market Intel provider", () => {
 
   it("maps malformed successful recent rented-record responses to a controlled PMI error", async () => {
     await expect(
-      searchPmiDeeperComparables(input, "pmi_live_test", malformedJsonFetch())
+      searchPmiDeeperComparables(input, "pmi_live_test", true, malformedJsonFetch())
     ).rejects.toMatchObject({
       code: "malformed-response",
       message: "Property Market Intel returned a malformed recent rented-record response."
@@ -443,7 +478,7 @@ describe("Property Market Intel provider", () => {
     await expect(
       searchPmiDeeperComparables(
         input,
-        "pmi_live_test",
+        "pmi_live_test", true,
         responseFetch(200, { total_count: 1, comparables: "not-an-array" })
       )
     ).rejects.toMatchObject({
@@ -452,23 +487,20 @@ describe("Property Market Intel provider", () => {
     });
   });
 
-  it("accepts a raw key, bearer value or copied authorization header", () => {
-    expect(normalisePmiApiKey(" pmi_live_test ")).toBe("pmi_live_test");
-    expect(normalisePmiApiKey("Bearer pmi_live_test")).toBe("pmi_live_test");
-    expect(normalisePmiApiKey("Authorization: Bearer pmi_live_test")).toBe(
-      "pmi_live_test"
-    );
-    expect(normalisePmiApiKey('"Bearer pmi_live_test"')).toBe("pmi_live_test");
-    expect(normalisePmiApiKey('-H "Authorization: Bearer pmi_live_test"')).toBe(
-      "pmi_live_test"
-    );
+  it("does not spend credits for missing confirmation or copied authorisation headers", async () => {
+    const request = responseFetch(200, pmiResponse);
+    for (const search of [searchPmiLiveRentalListings, searchPmiDeeperComparables]) {
+      await expect(search(input, "bare_key", false, request)).rejects.toMatchObject({ code: "unconfirmed-prices" });
+      await expect(search(input, "Bearer copied", true, request)).rejects.toMatchObject({ code: "invalid-key" });
+    }
+    expect(request).not.toHaveBeenCalled();
   });
 
-  it("includes PMI problem details in rejected-key errors", async () => {
+  it("keeps provider details out of rejected-key errors", async () => {
     await expect(
       searchPmiLiveRentalListings(
         input,
-        "bad-key",
+        "bad-key", true,
         responseFetch(401, {
           title: "Invalid API key",
           detail: "The provided API key is not recognised."
@@ -477,7 +509,7 @@ describe("Property Market Intel provider", () => {
     ).rejects.toMatchObject({
       code: "invalid-key",
       message:
-        "Property Market Intel rejected the API key: Invalid API key – The provided API key is not recognised."
+        "The Property Market Intel API key was rejected."
     });
   });
 
@@ -486,7 +518,7 @@ describe("Property Market Intel provider", () => {
 
     const evidence = await searchPmiLiveRentalListings(
       input,
-      "pmi_live_test",
+      "pmi_live_test", true,
       fetchMock
     );
 

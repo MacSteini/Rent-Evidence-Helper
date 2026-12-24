@@ -4,6 +4,13 @@ This changelog records notable user-facing changes to Rent Evidence Helper.
 
 This project uses semantic versioning for public app updates.
 
+## [2.0.0] – 2026-12-24
+
+- **Enter your details again after upgrading.** Version 2 clears checks saved by version 1. Your separately stored API key and theme preference are unaffected.
+- Use a current browser with JavaScript enabled. The app now uses native browser dialogs and no longer targets older browsers.
+- Enter a whole number of bedrooms from 1 to 10. The app only uses the corresponding ONS bedroom group. It shows the official comparison while a PMI search is running.
+- Paste the PMI key alone. The app checks numeric prices and leaves missing property details and listing dates unknown. It checks saved figures against the individual rents before displaying them again.
+
 ## [1.0.4] – 2026-12-24
 
 - Each optional PMI search now shows its credit cost and asks you to confirm that prices are monthly. The app checks the rental type and skips conflicting records.

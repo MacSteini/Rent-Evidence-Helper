@@ -19,12 +19,10 @@ export function ThemeToggle() {
   }, [theme]);
 
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-
     const mediaQuery = window.matchMedia(darkQuery);
 
     function handleSystemThemeChange(event: MediaQueryListEvent) {
-      getStorage()?.removeItem(storageKey);
+      clearOverride();
       setTheme(event.matches ? "dark" : "light");
     }
 
@@ -41,7 +39,7 @@ export function ThemeToggle() {
     };
 
     try {
-      getStorage()?.setItem(storageKey, JSON.stringify(override));
+      window.localStorage.setItem(storageKey, JSON.stringify(override));
     } catch {
       // Keep the visual theme change even when browser storage is unavailable.
     }
@@ -70,40 +68,30 @@ function resolveInitialTheme(): ThemeMode {
 }
 
 function getSystemTheme(): ThemeMode {
-  if (typeof window.matchMedia !== "function") return "light";
   return window.matchMedia(darkQuery).matches ? "dark" : "light";
 }
 
 function readStoredTheme(systemTheme: ThemeMode): ThemeMode | null {
-  const storage = getStorage();
-  if (!storage) return null;
-
-  const storedValue = storage.getItem(storageKey);
-  if (!storedValue) return null;
-
   try {
-    const parsed = JSON.parse(storedValue) as Partial<StoredThemeOverride>;
-    if (
-      (parsed.preference === "light" || parsed.preference === "dark") &&
-      (parsed.systemThemeAtSet === "light" || parsed.systemThemeAtSet === "dark")
-    ) {
-      if (parsed.systemThemeAtSet === systemTheme) {
-        return parsed.preference;
-      }
+    const raw = window.localStorage.getItem(storageKey);
+    if (raw === null) return null;
+    const saved = JSON.parse(raw) as Partial<StoredThemeOverride>;
+    if (saved.systemThemeAtSet === systemTheme &&
+        (saved.preference === "light" || saved.preference === "dark")) {
+      return saved.preference;
     }
   } catch {
-    // Ignore invalid persisted values and fall back to the system setting.
+    // Invalid or inaccessible preferences cannot override the system theme.
   }
-
-  storage.removeItem(storageKey);
+  clearOverride();
   return null;
 }
 
-function getStorage(): Storage | null {
+function clearOverride() {
   try {
-    return window.localStorage ?? null;
+    window.localStorage.removeItem(storageKey);
   } catch {
-    return null;
+    // Browser storage may be blocked while the system theme changes.
   }
 }
 

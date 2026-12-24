@@ -1,5 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+
+// jsdom has no layout or native modal implementation.
+HTMLElement.prototype.scrollIntoView = vi.fn();
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
 
 const localStorageValues = new Map<string, string>();
 const sessionStorageValues = new Map<string, string>();

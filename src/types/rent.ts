@@ -29,21 +29,19 @@ export type TenancyContext =
 
 export type RentSearchInput = {
   postcode: string;
-  postcodeSector?: string;
   localAuthorityCode: string;
   rentAmount: number;
   currentRentBeforeIncrease?: number;
   rentPeriod: RentPeriod;
   propertyType: PropertyType;
   bedrooms: number;
-  bathrooms?: number;
-  furnished?: FurnishedStatus;
-  billsIncluded?: boolean | "unknown";
-  condition?: PropertyCondition;
+  bathrooms: number;
+  furnished: FurnishedStatus;
+  billsIncluded: boolean | "unknown";
+  condition: PropertyCondition;
   tenancyContext: TenancyContext;
   noticeReceivedAt?: string;
   proposedIncreaseStartsAt?: string;
   noticeSaysForm4A?: boolean;
   noticeSaysSection13?: boolean;
-  lastRentIncreaseAt?: string;
 };

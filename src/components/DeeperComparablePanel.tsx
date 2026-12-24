@@ -1,3 +1,4 @@
+import { parsePostcode } from "../lib/postcode";
 import { useState } from "react";
 import { deeperComparableCopy } from "../content/uiCopy";
 import {
@@ -38,9 +39,10 @@ export function DeeperComparablePanel({
   onRun
 }: DeeperComparablePanelProps) {
   const [confirmed, setConfirmed] = useState(false);
-  const searchArea = formatSearchAreaLabel(
-    evidence?.searchAreaDescription ?? derivePostcodeSectorLabel(postcode)
-  );
+  const sector = parsePostcode(postcode)?.sector;
+  const searchArea = evidence
+    ? formatSearchAreaLabel(evidence.searchAreaDescription)
+    : sector ? formatSearchAreaLabel(`${sector} postcode sector`) : "Unavailable";
   const isWaitingForPmi = cooldownSeconds > 0;
   const calibration = evidence
     ? calibrateDeeperComparableEvidence(evidence, userRentMonthly)
@@ -211,10 +213,4 @@ export function DeeperComparablePanel({
       )}
     </section>
   );
-}
-
-function derivePostcodeSectorLabel(postcode: string): string {
-  const parts = postcode.trim().toUpperCase().split(/\s+/);
-  if (parts.length === 2 && parts[1]) return `${parts[0]} ${parts[1][0]}`;
-  return "Postcode sector";
 }

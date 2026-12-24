@@ -1,12 +1,10 @@
 export type OfficialRentBenchmarkEvidenceKind = "official-area-benchmark";
 
 export type OfficialBenchmarkField =
-  | "monthlyRentAll"
   | "monthlyRentOneBed"
   | "monthlyRentTwoBed"
   | "monthlyRentThreeBed"
-  | "monthlyRentFourOrMoreBed"
-  | "monthlyRentFlatMaisonette";
+  | "monthlyRentFourOrMoreBed";
 
 export type OfficialBenchmarkStatus =
   | "below_benchmark"

@@ -16,7 +16,8 @@ export function normaliseRentToMonthly(
     return rentAmount / 12;
   }
 
-  return rentAmount;
+  if (rentPeriod === "month") return rentAmount;
+  throw new Error("Choose a valid rent period.");
 }
 
 export function formatCurrency(value: number): string {
@@ -31,6 +32,8 @@ export function formatCurrency(value: number): string {
 }
 
 export function percentageDifference(value: number, baseline: number): number {
-  if (baseline <= 0) return 0;
+  if (!Number.isFinite(value) || !Number.isFinite(baseline) || baseline <= 0) {
+    throw new Error("A percentage comparison needs a valid rent and a positive benchmark.");
+  }
   return ((value - baseline) / baseline) * 100;
 }

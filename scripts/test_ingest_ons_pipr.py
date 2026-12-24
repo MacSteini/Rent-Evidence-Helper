@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -107,6 +108,39 @@ class IngestOnsPiprTests(unittest.TestCase):
         self.assertEqual(ingest.excel_serial_to_iso("44681"), "2022-04-30")
         self.assertEqual(ingest.excel_serial_to_iso("44681", True), "2026-05-01")
 
+    def test_invalid_source_data_is_not_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "data.json"
+            for data in ["{", "null", "[]"]:
+                path.write_text(data, encoding="utf-8")
+                with self.assertRaises(ingest.IngestError):
+                    ingest.read_existing_artifact(path)
+                self.assertEqual(path.read_text(encoding="utf-8"), data)
+        with self.assertRaises(ingest.IngestError):
+            ingest.excel_serial_to_iso("2026-02-30")
+
+    def test_source_options_are_exclusive(self) -> None:
+        local = Path("local.xlsx")
+        dates = ("2026-12-16", "2027-01-20")
+        with self.assertRaises(ingest.IngestError):
+            ingest.resolve_source_metadata(
+                local, "https://example.test/a", "page", *dates
+            )
+        result = ingest.resolve_source_metadata(local, None, "page", *dates)
+        self.assertIsNone(result.source_file_url)
+
+    def test_headers_use_read_order_and_invalid_date_systems_fail(self) -> None:
+        rows = [{"A": "Note"}, {"A": "Time period", "B": "Area code", "C": "Area name"}]
+        self.assertEqual(ingest.find_header_index(rows), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            with zipfile.ZipFile(Path(directory) / "bad.xlsx", "w") as workbook:
+                workbook.writestr(
+                    "xl/workbook.xml",
+                    f'<workbook xmlns="{ingest.XML_NS["main"]}"><workbookPr date1904="maybe"/></workbook>',
+                )
+                with self.assertRaises(ingest.IngestError):
+                    ingest.workbook_uses_1904_dates(workbook)
+
     def test_write_json_if_changed_avoids_unnecessary_diff(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "artifact.json"
@@ -149,7 +183,7 @@ class IngestOnsPiprTests(unittest.TestCase):
             changelog.write_text(
                 "# Changelog\n\n"
                 "This project uses semantic versioning for public app updates.\n\n"
-                "## [1.0.1] – 2026-06-02\n",
+                "## Data updates\n",
                 encoding="utf-8",
             )
             sitemap.write_text(
@@ -192,7 +226,10 @@ class IngestOnsPiprTests(unittest.TestCase):
     def test_changelog_update_fails_when_insert_anchor_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             changelog = Path(directory) / "CHANGELOG.md"
-            changelog.write_text("# Changelog\n", encoding="utf-8")
+            changelog.write_text(
+                "This project uses semantic versioning for public app updates.\n",
+                encoding="utf-8",
+            )
 
             with self.assertRaises(ingest.IngestError):
                 ingest.update_changelog(

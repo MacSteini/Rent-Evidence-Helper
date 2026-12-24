@@ -198,14 +198,13 @@ export function RentCheckForm({
           "Enter a current rent below the proposed new rent, or change the situation.";
       }
     }
-    if (input.bedrooms < 0 || input.bedrooms > 10) {
-      nextErrors.bedrooms = "Enter a bedroom count between 0 and 10.";
+    if (!Number.isInteger(input.bedrooms) ||
+        input.bedrooms < inputLimits.bedroomMin || input.bedrooms > inputLimits.bedroomMax) {
+      nextErrors.bedrooms = "Enter a whole number of bedrooms from 1 to 10.";
     }
-    if (
-      input.bathrooms !== undefined &&
-      (input.bathrooms < 0 || input.bathrooms > 10)
-    ) {
-      nextErrors.bathrooms = "Enter a bathroom count between 0 and 10.";
+    if (!Number.isInteger(input.bathrooms) ||
+        input.bathrooms < inputLimits.bathroomMin || input.bathrooms > inputLimits.bathroomMax) {
+      nextErrors.bathrooms = "Enter a bathroom count between 0 and 10 using a whole number.";
     }
     if (!isValidOptionalDate(input.noticeReceivedAt)) {
       nextErrors.noticeReceivedAt = "Enter a valid notice received date.";
@@ -373,7 +372,6 @@ export function RentCheckForm({
           error={errors.bedrooms}
           min={inputLimits.bedroomMin}
           max={inputLimits.bedroomMax}
-          inputMode="numeric"
           onChange={(value) => update("bedrooms", value)}
         />
       </div>
@@ -381,16 +379,15 @@ export function RentCheckForm({
       <div className="field-grid">
         <NumberField
           label="Bathrooms"
-          value={input.bathrooms ?? 1}
+          value={input.bathrooms}
           error={errors.bathrooms}
           min={inputLimits.bathroomMin}
           max={inputLimits.bathroomMax}
-          inputMode="numeric"
           onChange={(value) => update("bathrooms", value)}
         />
         <SelectField
           label="Furnished"
-          value={input.furnished ?? "unknown"}
+          value={input.furnished}
           options={[
             ["unknown", "Unknown"],
             ["furnished", "Furnished"],
@@ -405,7 +402,7 @@ export function RentCheckForm({
         <SelectField
           label="Bills included"
           help={fieldHelpCopy.billsIncluded}
-          value={String(input.billsIncluded ?? "unknown")}
+          value={String(input.billsIncluded)}
           options={[
             ["unknown", "Unknown"],
             ["true", "Yes"],
@@ -421,7 +418,7 @@ export function RentCheckForm({
         <SelectField
           label="Condition"
           help={fieldHelpCopy.condition}
-          value={input.condition ?? "unknown"}
+          value={input.condition}
           options={[
             ["unknown", "Unknown"],
             ["basic", "Basic"],
@@ -595,33 +592,26 @@ function TextField({
 type NumberFieldProps = {
   label: string;
   value: number;
-  required?: boolean;
-  hint?: string;
   error?: string;
-  min?: number;
-  max?: number;
-  inputMode?: "decimal" | "numeric";
+  min: number;
+  max: number;
   onChange: (value: number) => void;
 };
 
 function NumberField({
   label,
   value,
-  required,
-  hint,
   error,
-  min = 0,
+  min,
   max,
-  inputMode,
   onChange
 }: NumberFieldProps) {
   const id = useId();
-  const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   return (
     <div className="field">
       <label htmlFor={id}>
-        {label} {required && <RequiredIndicator />}
+        {label} <RequiredIndicator />
       </label>
       <input
         id={id}
@@ -629,16 +619,13 @@ function NumberField({
         min={min}
         max={max}
         step="1"
-        value={value}
-        required={required}
-        inputMode={inputMode}
-        aria-describedby={[hint ? hintId : "", error ? errorId : ""]
-          .filter(Boolean)
-          .join(" ")}
+        value={Number.isNaN(value) ? "" : value}
+        required
+        inputMode="numeric"
+        aria-describedby={error ? errorId : undefined}
         aria-invalid={Boolean(error)}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onChange={(event) => onChange(event.target.valueAsNumber)}
       />
-      {hint && <p id={hintId} className="hint">{hint}</p>}
       {error && <p id={errorId} className="field-error">{error}</p>}
     </div>
   );

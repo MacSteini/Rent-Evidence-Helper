@@ -36,6 +36,10 @@ function buildResult(status: OfficialBenchmarkStatus): RentCheckResult {
       rentPeriod: "month",
       propertyType: "flat",
       bedrooms: 2,
+      bathrooms: 1,
+      furnished: "unknown",
+      billsIncluded: "unknown",
+      condition: "unknown",
       tenancyContext: "current-rent-only"
     },
     officialBenchmarkComparison: {

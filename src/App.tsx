@@ -69,7 +69,7 @@ const initialInput: RentSearchInput = {
 
 export default function App() {
   const [saved, setSaved] = useState(() =>
-    readStoredCheck(officialBenchmarkDataset.sourceSha256)
+    readStoredCheck(officialBenchmarkDataset)
   );
   const storedCheck = saved && "officialBenchmarkComparison" in saved ? saved : null;
   const [needsRecheck, setNeedsRecheck] = useState(Boolean(saved && !storedCheck));
@@ -92,7 +92,7 @@ export default function App() {
           officialBenchmarkComparison: storedCheck.officialBenchmarkComparison,
           liveEvidence: storedCheck.liveEvidence,
           deeperComparableEvidence: storedCheck.deeperComparableEvidence,
-          warnings: storedCheck.warnings,
+          warnings: [],
           evidenceMode: storedCheck.evidenceMode
         }
       : null
@@ -112,30 +112,25 @@ export default function App() {
     "methodology" | "privacy" | "scope" | null
   >(null);
   const resultSectionRef = useRef<HTMLElement>(null);
-  const pendingOfficial = useRef<RentCheckResult | null>(null);
   const requestGenerationRef = useRef(0);
   const pmiCooldownSeconds = getPmiCooldownSeconds(lastPmiAttemptAt);
 
   useEffect(() => {
     if (!result) return;
 
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       const resultSection = resultSectionRef.current;
       if (!resultSection) return;
 
-      if (typeof resultSection.scrollIntoView === "function") {
-        const prefersReducedMotion =
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-        resultSection.scrollIntoView({
-          behavior: prefersReducedMotion ? "auto" : "smooth",
-          block: "start"
-        });
-      }
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      resultSection.scrollIntoView({
+        behavior: prefersReducedMotion ? "instant" : "smooth",
+        block: "start"
+      });
       resultSection.focus({ preventScroll: true });
     });
-  }, [result]);
+    return () => cancelAnimationFrame(frame);
+  }, [result?.officialBenchmarkComparison]);
 
   useEffect(() => {
     if (pmiCooldownSeconds <= 0) return undefined;
@@ -150,7 +145,6 @@ export default function App() {
   function persistResult(check: RentCheckResult, includePmi = { listings: false, records: false }) {
     const saved = writeStoredCheck(
       check.input,
-      check.officialBenchmarkComparison,
       check,
       officialBenchmarkDataset.sourceSha256,
       includePmi
@@ -166,7 +160,6 @@ export default function App() {
 
   function invalidatePendingChecks() {
     // Late PMI completions must not restore edited or cleared results.
-    pendingOfficial.current = null;
     requestGenerationRef.current += 1;
     setIsChecking(false);
     setIsRunningDeeperCheck(false);
@@ -205,12 +198,12 @@ export default function App() {
           warnings.push(buildPmiCooldownMessage(cooldownSeconds));
         } else {
           try {
-            pendingOfficial.current = {
+            setResult({
               input, officialBenchmarkComparison, warnings: [], evidenceMode: "official-only"
-            };
+            });
             markPmiAttempt();
             liveEvidence = await searchPmiLiveRentalListings(
-              input, pmiApiKey, fetch, includeLiveListings
+              input, pmiApiKey, includeLiveListings
             );
           } catch (liveEvidenceError) {
             warnings.push(liveEvidenceErrorMessage(liveEvidenceError));
@@ -244,7 +237,6 @@ export default function App() {
       setError(caught instanceof Error ? caught.message : "The rent check failed.");
     } finally {
       if (requestGeneration === requestGenerationRef.current) {
-        pendingOfficial.current = null;
         setIsChecking(false);
       }
     }
@@ -267,7 +259,7 @@ export default function App() {
   }
 
   function cancelProviderRequest() {
-    const official = pendingOfficial.current;
+    const official = isChecking ? result : null;
     invalidatePendingChecks();
     setDeeperComparableError(null);
     if (official) {
@@ -327,7 +319,6 @@ export default function App() {
       const deeperComparableEvidence = await searchPmiDeeperComparables(
         result.input,
         pmiApiKey,
-        fetch,
         monthlyPricesConfirmed
       );
       if (requestGeneration !== requestGenerationRef.current) return;
@@ -447,16 +438,20 @@ export default function App() {
               {result ? (
                 <div className="result-stack">
                   <ResultSummary result={result} />
-                  <SavedResultControls
-                    onClear={handleClearSavedResult}
-                    storageFailed={storageFailed}
-                    listings={result.liveEvidence && savePmi.listings}
-                    records={result.deeperComparableEvidence && savePmi.records}
-                    onSavePmiChange={(kind, save) =>
-                      persistResult(result, { ...savePmi, [kind]: save })
-                    }
-                  />
-                  <EvidenceSummaryPanel result={result} />
+                  {isChecking ? (
+                    <p role="status">Checking optional PMI listings…</p>
+                  ) : (
+                    <SavedResultControls
+                      onClear={handleClearSavedResult}
+                      storageFailed={storageFailed}
+                      listings={result.liveEvidence && savePmi.listings}
+                      records={result.deeperComparableEvidence && savePmi.records}
+                      onSavePmiChange={(kind, save) =>
+                        persistResult(result, { ...savePmi, [kind]: save })
+                      }
+                    />
+                  )}
+                  {!isChecking && <EvidenceSummaryPanel result={result} />}
                   <OfficialBenchmarkPanel
                     comparison={result.officialBenchmarkComparison}
                     sourceUrl={officialBenchmarkDataset.sourceUrl}
@@ -471,7 +466,7 @@ export default function App() {
                       }
                     />
                   )}
-                  {(pmiApiKey.trim() || result.deeperComparableEvidence) && (
+                  {!isChecking && (pmiApiKey.trim() || result.deeperComparableEvidence) && (
                     <DeeperComparablePanel
                       key={keyRevision}
                       postcode={result.input.postcode}
@@ -498,28 +493,28 @@ export default function App() {
                       ))}
                     </div>
                   )}
-                  <NextStepsPanel
-                    context={result.input.tenancyContext}
-                    status={result.officialBenchmarkComparison.status}
-                    evidenceMode={result.evidenceMode}
-                  />
-                  <DisputeSupportPanel result={result} />
+                  {!isChecking && (
+                    <>
+                      <NextStepsPanel
+                        context={result.input.tenancyContext}
+                        status={result.officialBenchmarkComparison.status}
+                        evidenceMode={result.evidenceMode}
+                      />
+                      <DisputeSupportPanel result={result} />
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="empty-state">
                   <h2>
-                    {isChecking
-                      ? resultPlaceholderCopy.checkingTitle
-                      : hasClearedStaleResult
-                        ? resultPlaceholderCopy.clearedTitle
-                        : resultPlaceholderCopy.unavailableTitle}
+                    {hasClearedStaleResult
+                      ? resultPlaceholderCopy.clearedTitle
+                      : resultPlaceholderCopy.unavailableTitle}
                   </h2>
                   <p>
-                    {isChecking
-                      ? resultPlaceholderCopy.checkingBody
-                      : hasClearedStaleResult
-                        ? resultPlaceholderCopy.clearedBody
-                        : resultPlaceholderCopy.unavailableBody}
+                    {hasClearedStaleResult
+                      ? resultPlaceholderCopy.clearedBody
+                      : resultPlaceholderCopy.unavailableBody}
                   </p>
                 </div>
               )}
